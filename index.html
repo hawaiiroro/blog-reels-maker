@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>🎬 블로그 릴스·클립 메이커</title>
-<meta name="description" content="네이버 블로그 링크 하나로 릴스·클립 4컷 대본, 안전영역 자막, 성우 나레이션, 해시태그를 만드는 웹앱">
+<meta name="description" content="네이버 블로그 링크 하나로 릴스·클립 4컷 대본, 안전영역 자막, 공정위 배지, 배경음악까지 9:16 영상으로 이 화면에서 바로 만들고 저장하는 웹앱">
 <style>
   :root {
     --bg: #F6F3EE;
@@ -184,6 +184,22 @@
     opacity: 0; pointer-events: none; transition: opacity .18s ease; z-index: 30;
   }
   .toast.show { opacity: .95; }
+  /* ── 영상 렌더 ── */
+  .stage-wrap {
+    width: 100%; max-width: 250px; margin: 0 auto; aspect-ratio: 9 / 16;
+    border-radius: 20px; overflow: hidden; background: #12100E; border: 2px solid #2D2926;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+  }
+  #stageCanvas { width: 100%; height: 100%; display: block; }
+  .prog { height: 8px; border-radius: 999px; background: var(--chip); overflow: hidden; margin-top: 12px; }
+  .prog-bar { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #E84A3C, #FFA05C); transition: width .18s linear; }
+  .prog-txt { font-size: 12px; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .result-box { margin-top: 12px; }
+  .result-box video { width: 100%; max-width: 250px; display: block; margin: 0 auto; border-radius: 18px; background: #000; }
+  .dl-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .dl-row .btn { flex: 1 1 140px; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; text-decoration: none; }
+  .tick-note { font-size: 11.5px; color: var(--muted); margin: 12px 0 0; line-height: 1.55; border-top: 1px dashed var(--line); padding-top: 9px; }
+  .file-row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
   footer { text-align: center; font-size: 11.5px; color: var(--muted); padding: 6px 0 4px; }
 </style>
 </head>
@@ -192,7 +208,7 @@
   <header class="hero">
     <div>
       <h1>🎬 블로그 릴스·클립 메이커</h1>
-      <p>블로그 링크만 넣으면 말하듯이 핵심 대본 · 안전영역 자막 · 성우 · 해시태그를 바로 정리해요.</p>
+      <p>블로그 링크만 넣으면 핵심 대본 · 안전영역 자막 · 공정위 배지까지 정리하고, 9:16 영상은 이 화면에서 바로 만들어 저장해요.</p>
     </div>
     <span class="pill-badge">9:16 숏폼</span>
   </header>
@@ -229,6 +245,13 @@
         <div class="status" id="photoHint">불러오기를 누르면 본문 사진만 깔끔하게 추려져요.</div>
         <label class="cut-label" style="margin-top:10px">폰에 찍어 둔 2~3초 짧은 영상이 있으면 메모해 주세요 (선택)</label>
         <input type="text" id="clipMemo" placeholder="예: 짬뽕 김 모라모라 나는 영상 채팅으로 보낼게요" />
+        <div class="file-row">
+          <label class="btn btn-ghost" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;min-height:40px">
+            📷 폰 사진으로 채우기
+            <input type="file" id="photoFiles" accept="image/*" multiple hidden>
+          </label>
+          <span class="hint" style="margin:0">네이버 사진이 막혔을 때 직접 넣어도 영상에 그대로 들어가요</span>
+        </div>
       </section>
 
       <!-- 3. 옵션 -->
@@ -241,6 +264,7 @@
 
         <label class="cut-label" style="margin-top:10px">성우 목소리 (TTS)</label>
         <div class="chips" id="voiceChips"></div>
+        <button class="btn btn-ghost" id="ttsBtn" style="margin-top:8px;padding:7px 11px;font-size:12px">🔊 성우 목소리 미리듣기</button>
 
         <label class="cut-label" style="margin-top:10px">배경음악</label>
         <div class="chips" id="bgmChips"></div>
@@ -270,19 +294,49 @@
         <textarea id="captionBox" rows="4"></textarea>
       </section>
 
-      <!-- 6. 설정 복사 -->
-      <section class="card" id="handoffCard">
+      <!-- 6. 이 화면에서 영상 만들기 -->
+      <section class="card" id="renderCard">
         <div class="card-title">
-          <span>🎬 설정 복사해서 피클에 보내기</span>
-          <span class="card-sub">영상(MP4)은 피클이 만들어요</span>
+          <span>6. 🎬 이 화면에서 바로 영상 만들기</span>
+          <span class="card-sub">720×1280 · 30fps</span>
         </div>
         <p class="hint" style="margin-top:0">
-          아래 칸을 복사해서 피클 채팅에 붙여넣고 <b>“이 설정으로 릴스 영상(MP4) 만들어줘”</b>라고 보내면,
-          1080×1920 세로 영상으로 뽑아 드려요.
+          아래 버튼을 누르면 브라우저 안에서 사진 줌인 · 자막 · 공정위 배지 · 배경음악을 9:16 영상으로 그려서 바로 녹화해요.
+          다 되면 미리보기와 <b>영상 저장하기</b> 버튼이 나와요.
+        </p>
+        <div class="stage-wrap">
+          <canvas id="stageCanvas" width="720" height="1280"></canvas>
+        </div>
+        <div class="prog"><div class="prog-bar" id="progBar"></div></div>
+        <div class="prog-txt" id="progTxt">대기 중 — 버튼을 누르면 시작해요</div>
+
+        <div class="result-box" id="resultBox" hidden>
+          <video id="outVideo" controls playsinline preload="metadata"></video>
+          <div class="dl-row">
+            <a class="btn btn-primary" id="dlBtn" download>📥 영상 저장하기</a>
+            <button class="btn btn-ghost" id="againBtn">🔄 다시 만들기</button>
+          </div>
+          <div class="prog-txt" id="fileInfo"></div>
+        </div>
+
+        <p class="tick-note">
+          🔈 <b>성우 목소리는 미리듣기로만</b> 들려요. 순수 정적 페이지(GitHub Pages)에서는 브라우저가 읽어 주는 목소리를 영상 파일 안에 직접 넣을 수 없기 때문이에요.
+          저장되는 영상에는 <b>자막 · 줌인 · 공정위 배지 · 배경음악</b>이 들어가고, 유행곡이나 성우 더빙까지 원하면 인스타·클립 앱에서 저장한 영상 위에 바로 얹으면 돼요.
+        </p>
+      </section>
+
+      <!-- 피클에게 맡기기 (선택) -->
+      <section class="card" id="handoffCard">
+        <div class="card-title">
+          <span>피클에게 맡기기 (선택)</span>
+          <span class="card-sub">1080×1920 · MP4</span>
+        </div>
+        <p class="hint" style="margin-top:0">
+          더 크고 다듬은 영상이 필요하면, 아래 칸을 복사해서 피클 채팅에 붙여넣고 <b>“이 설정으로 릴스 영상(MP4) 만들어줘”</b>라고 보내면 1080×1920으로 다시 만들어 드려요.
         </p>
         <textarea class="summary-box" id="summaryBox" rows="12" readonly></textarea>
         <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-          <button class="btn btn-primary" id="copySummaryBtn">📋 설정 복사하기</button>
+          <button class="btn btn-ghost" id="copySummaryBtn">📋 설정 복사하기</button>
           <button class="btn btn-ghost" id="refreshSummaryBtn">새로 고침</button>
         </div>
       </section>
@@ -313,7 +367,7 @@
 </div>
 
 <div class="fab-bar">
-  <button class="fab-cta" id="buildBtn">🎬 설정 복사해서 피클에 보내기</button>
+  <button class="fab-cta" id="renderBtn">🎬 이 화면에서 바로 영상 만들기</button>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -926,12 +980,649 @@
     toast("설정 요약을 다시 만들었어요");
   });
 
-  $("buildBtn").addEventListener("click", function(){
-    renderSummary();
-    copyText($("summaryBox").value, "설정 요약 복사됨! 피클에 붙여넣어 주세요");
-    $("handoffCard").scrollIntoView({behavior: "smooth", block: "start"});
+  /* ══════════════════════════════════════════════════════════════════
+     영상 렌더러 — canvas 720×1280 · 30fps → MediaRecorder
+     ══════════════════════════════════════════════════════════════════ */
+  var VID = {
+    W: 720, H: 1280, FPS: 30, CUT_SEC: 3.6, XFADE: 0.5,
+    FONT: 'Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif',
+    running: false, url: null, mime: ""
+  };
+
+  var stageCanvas = document.getElementById("stageCanvas");
+  var stageCtx = stageCanvas.getContext("2d");
+
+  function vRound(ctx, x, y, w, h, r){
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  /* ── 사진 불러오기: CORS 헤더를 주는 이미지 프록시부터 시도 ───────── */
+  function imgProxy(u, host){
+    return "https://" + host + "/?url=" + encodeURIComponent(u) + "&w=1080&output=jpg&q=88";
+  }
+
+  function loadDirectImage(u, cors){
+    return new Promise(function(resolve){
+      var img = new Image();
+      var done = false;
+      if (cors) img.crossOrigin = "anonymous";
+      img.referrerPolicy = "no-referrer";
+      var timer = setTimeout(function(){ if (done) return; done = true; img.onload = img.onerror = null; resolve(null); }, 22000);
+      img.onload = function(){
+        if (done) return; done = true; clearTimeout(timer);
+        resolve(img.naturalWidth > 0 ? img : null);
+      };
+      img.onerror = function(){ if (done) return; done = true; clearTimeout(timer); resolve(null); };
+      img.src = u;
+    });
+  }
+
+  function loadCorsImage(u){
+    if (!u) return Promise.resolve(null);
+    // 폰에서 고른 사진(blob:)·데이터 URL은 같은 출처라 캔버스를 오염시키지 않아요
+    if (/^(blob|data):/i.test(u)) return loadDirectImage(u, false);
+
+    var tries = [imgProxy(u, "wsrv.nl"), imgProxy(u, "images.weserv.nl"), null];
+    var i = 0;
+    return new Promise(function(resolve){
+      function next(){
+        if (i >= tries.length) return resolve(null);
+        var src = tries[i++];
+        var load = src ? loadDirectImage(src, true) : loadDirectImage(u, true);
+        load.then(function(img){ if (img) resolve(img); else next(); });
+      }
+      next();
+    });
+  }
+
+  /* ── 그리기 ────────────────────────────────────────────────────── */
+  function drawBackdrop(ctx){
+    var g = ctx.createLinearGradient(0, 0, VID.W, VID.H);
+    g.addColorStop(0, "#2A211C");
+    g.addColorStop(0.55, "#3A2D25");
+    g.addColorStop(1, "#4A3930");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, VID.W, VID.H);
+    // 은은한 빛망울
+    var r = ctx.createRadialGradient(VID.W * 0.72, VID.H * 0.24, 10, VID.W * 0.72, VID.H * 0.24, VID.H * 0.55);
+    r.addColorStop(0, "rgba(255, 213, 79, 0.16)");
+    r.addColorStop(1, "rgba(255, 213, 79, 0)");
+    ctx.fillStyle = r;
+    ctx.fillRect(0, 0, VID.W, VID.H);
+  }
+
+  function drawPhoto(ctx, img, p, dirx, diry, alpha){
+    var iw = img.naturalWidth, ih = img.naturalHeight;
+    if (!iw || !ih) return;
+    var base = Math.max(VID.W / iw, VID.H / ih);
+    var s = base * (1.04 + 0.12 * p);
+    var w = iw * s, h = ih * s;
+    var x = (VID.W - w) / 2 + dirx * 20 * (p - 0.5) * 2;
+    var y = (VID.H - h) / 2 + diry * 14 * (p - 0.5) * 2;
+    ctx.save();
+    ctx.globalAlpha = (alpha == null ? 1 : alpha);
+    ctx.drawImage(img, x, y, w, h);
+    ctx.restore();
+  }
+
+  function drawVignette(ctx){
+    var g = ctx.createRadialGradient(VID.W * 0.5, VID.H * 0.42, VID.H * 0.18, VID.W * 0.5, VID.H * 0.5, VID.H * 0.78);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(1, "rgba(0,0,0,0.40)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, VID.W, VID.H);
+    var g2 = ctx.createLinearGradient(0, VID.H * 0.52, 0, VID.H);
+    g2.addColorStop(0, "rgba(0,0,0,0)");
+    g2.addColorStop(1, "rgba(0,0,0,0.38)");
+    ctx.fillStyle = g2;
+    ctx.fillRect(0, VID.H * 0.52, VID.W, VID.H * 0.48);
+  }
+
+  function drawBadge(ctx, badge){
+    if (!badge) return;
+    ctx.save();
+    ctx.font = '800 25px ' + VID.FONT;
+    ctx.textBaseline = "middle";
+    var tw = ctx.measureText(badge).width;
+    var padX = 17, h = 45, x = 34, y = 52;
+    ctx.fillStyle = "rgba(10,9,8,0.64)";
+    vRound(ctx, x, y, tw + padX * 2, h, 12);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.18)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillText(badge, x + padX, y + h / 2 + 1);
+    ctx.restore();
+  }
+
+  function drawWatermark(ctx){
+    ctx.save();
+    ctx.font = '700 22px ' + VID.FONT;
+    ctx.textBaseline = "top";
+    ctx.globalAlpha = 0.68;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.shadowColor = "rgba(0,0,0,0.45)";
+    ctx.shadowBlur = 8;
+    var t = "happy_log";
+    ctx.fillText(t, VID.W - 34 - ctx.measureText(t).width, 64);
+    ctx.restore();
+  }
+
+  function wrapLines(ctx, text, maxW, maxLines){
+    var lines = [];
+    String(text == null ? "" : text).split(/\n/).forEach(function(seg){
+      var words = seg.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+      var cur = "";
+      words.forEach(function(w){
+        var test = cur ? cur + " " + w : w;
+        if (!cur || ctx.measureText(test).width <= maxW) cur = test;
+        else { lines.push(cur); cur = w; }
+      });
+      if (cur) lines.push(cur);
+    });
+    if (lines.length > maxLines){
+      var keep = lines.slice(0, maxLines);
+      var last = keep[maxLines - 1];
+      while (last.length > 1 && ctx.measureText(last + "…").width > maxW) last = last.slice(0, -1);
+      keep[maxLines - 1] = last.trim() + "…";
+      lines = keep;
+    }
+    return lines;
+  }
+
+  function drawRichText(ctx, text, x, y, kw, baseColor, kwColor){
+    var n = text.length, mask = [], i;
+    for (i = 0; i < n; i++) mask[i] = false;
+    if (kw){
+      var from = 0, at;
+      while ((at = text.indexOf(kw, from)) >= 0){
+        for (i = at; i < at + kw.length; i++) mask[i] = true;
+        from = at + kw.length;
+      }
+    }
+    var runStart = 0;
+    for (i = 1; i <= n; i++){
+      if (i === n || mask[i] !== mask[runStart]){
+        var run = text.slice(runStart, i);
+        ctx.fillStyle = mask[runStart] ? kwColor : baseColor;
+        ctx.fillText(run, x, y);
+        x += ctx.measureText(run).width;
+        runStart = i;
+      }
+    }
+  }
+
+  function drawSubtitle(ctx, sub, kw, style, alpha){
+    if (style === "none") return;
+    var raw = String(sub == null ? "" : sub).trim();
+    if (!raw) return;
+
+    var size = 52, maxW = VID.W - 150;
+    ctx.save();
+    ctx.globalAlpha = alpha == null ? 1 : alpha;
+    ctx.font = '700 ' + size + 'px ' + VID.FONT;
+    var lines = wrapLines(ctx, raw, maxW, 2);
+    if (!lines.length){ ctx.restore(); return; }
+
+    var widest = 0;
+    lines.forEach(function(l){ widest = Math.max(widest, ctx.measureText(l).width); });
+
+    var lh = Math.round(size * 1.36);
+    var padX = 30, padY = 22;
+    var boxW = Math.min(VID.W - 72, widest + padX * 2 + 10);
+    var boxH = lines.length * lh + padY * 2 - Math.round(lh - size) - 4;
+    var boxX = (VID.W - boxW) / 2;
+    var boxY = Math.max(VID.H * 0.45, VID.H - 236 - boxH);
+
+    ctx.fillStyle = style === "clean_white" ? "rgba(0,0,0,0.55)" : "rgba(12,10,9,0.74)";
+    vRound(ctx, boxX, boxY, boxW, boxH, 26);
+    ctx.fill();
+
+    ctx.textBaseline = "top";
+    ctx.shadowColor = "rgba(0,0,0,0.5)";
+    ctx.shadowBlur = 6;
+    lines.forEach(function(line, li){
+      var lw = ctx.measureText(line).width;
+      drawRichText(ctx, line, (VID.W - lw) / 2, boxY + padY + li * lh - 2, kw, "#FFFFFF", "#FFD54F");
+    });
+    ctx.restore();
+  }
+
+  /* ── 배경음악 (Web Audio API 로 직접 합성) ───────────────────────── */
+  function noiseBuffer(ac, dur){
+    var len = Math.max(1, Math.floor(ac.sampleRate * dur));
+    var buf = ac.createBuffer(1, len, ac.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+
+  function tone(ac, out, t, freq, dur, gain, type){
+    var o = ac.createOscillator(), g = ac.createGain();
+    o.type = type || "triangle";
+    o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(out);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+
+  function kick(ac, out, t, gain){
+    var o = ac.createOscillator(), g = ac.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(46, t + 0.16);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+    o.connect(g); g.connect(out);
+    o.start(t); o.stop(t + 0.28);
+  }
+
+  function noiseHit(ac, out, buf, t, gain, type, freq, dur){
+    var src = ac.createBufferSource();
+    src.buffer = buf;
+    var f = ac.createBiquadFilter();
+    f.type = type || "highpass";
+    f.frequency.value = freq || 7600;
+    var g = ac.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + (dur || 0.06));
+    src.connect(f); f.connect(g); g.connect(out);
+    src.start(t); src.stop(t + (dur || 0.06) + 0.02);
+  }
+
+  function upbeatBgm(ac, out, noise, seconds, t0){
+    var beat = 60 / 126, bar = beat * 4;
+    var chords = [[261.63, 329.63, 392.00], [196.00, 246.94, 392.00], [220.00, 261.63, 329.63], [174.61, 220.00, 349.23]];
+    var bassNotes = [65.41, 49.00, 55.00, 43.65];
+    var bars = Math.ceil(seconds / bar) + 1;
+    for (var b = 0; b < bars; b++){
+      var base = t0 + b * bar;
+      var ch = chords[b % 4];
+      for (var q = 0; q < 4; q++){
+        kick(ac, out, base + q * beat, 0.80);
+        if (q === 1 || q === 3) noiseHit(ac, out, noise, base + q * beat, 0.20, "bandpass", 1900, 0.12);
+        noiseHit(ac, out, noise, base + q * beat + beat / 2, 0.10, "highpass", 7600, 0.05);
+        noiseHit(ac, out, noise, base + q * beat + beat / 4, 0.05, "highpass", 8200, 0.04);
+        tone(ac, out, base + q * beat, bassNotes[b % 4], 0.34, 0.17, "triangle");
+        tone(ac, out, base + q * beat, ch[q % 3] * 2, 0.24, 0.062, "sine");
+        tone(ac, out, base + q * beat + beat / 2, ch[(q + 1) % 3] * 2, 0.20, 0.045, "sine");
+      }
+    }
+  }
+
+  function warmBgm(ac, out, noise, seconds, t0){
+    var beat = 60 / 76, bar = beat * 4;
+    var chords = [
+      [174.61, 261.63, 329.63],
+      [130.81, 196.00, 329.63],
+      [196.00, 246.94, 392.00],
+      [220.00, 261.63, 329.63]
+    ];
+    var bars = Math.ceil(seconds / bar) + 1;
+    for (var b = 0; b < bars; b++){
+      var base = t0 + b * bar;
+      var ch = chords[b % 4];
+      ch.forEach(function(f){
+        var g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, base);
+        g.gain.linearRampToValueAtTime(0.050, base + 0.9);
+        g.gain.linearRampToValueAtTime(0.0001, base + bar + 0.5);
+        g.connect(out);
+        [-5, 5].forEach(function(det){
+          var o = ac.createOscillator();
+          o.type = "sine";
+          o.frequency.value = f;
+          o.detune.value = det;
+          o.connect(g);
+          o.start(base); o.stop(base + bar + 0.6);
+        });
+      });
+      for (var q = 0; q < 4; q++){
+        tone(ac, out, base + q * beat, ch[q % 3] * 2, 0.75, 0.040, "sine");
+        noiseHit(ac, out, noise, base + q * beat + beat / 2, 0.028, "highpass", 8600, 0.05);
+      }
+    }
+  }
+
+  function startBgm(ac, dest, seconds, mode){
+    var t0 = ac.currentTime + 0.06;
+    var master = ac.createGain();
+    master.gain.setValueAtTime(1, t0);
+    master.gain.setValueAtTime(1, t0 + Math.max(0.1, seconds - 1.1));
+    master.gain.linearRampToValueAtTime(0.0001, t0 + seconds);
+    master.connect(dest);
+
+    var noise = noiseBuffer(ac, 0.4);
+
+    if (mode === "voice_only"){
+      // 무음 트랙: 인스타·클립에서 유행곡을 얹을 수 있게 소리는 비워 둡니다
+      var quiet = ac.createGain();
+      quiet.gain.value = 0;
+      quiet.connect(master);
+      var o = ac.createOscillator();
+      o.frequency.value = 220;
+      o.connect(quiet);
+      o.start(t0);
+      o.stop(t0 + seconds + 0.1);
+      return;
+    }
+
+    if (mode === "warm_vlog") warmBgm(ac, master, noise, seconds, t0);
+    else upbeatBgm(ac, master, noise, seconds, t0);
+  }
+
+  function pickMime(){
+    var list = [
+      "video/mp4;codecs=avc1.42E01E",
+      "video/mp4;codecs=avc1",
+      "video/mp4",
+      "video/webm;codecs=vp9,opus",
+      "video/webm;codecs=vp8,opus",
+      "video/webm"
+    ];
+    for (var i = 0; i < list.length; i++){
+      try { if (window.MediaRecorder && MediaRecorder.isTypeSupported(list[i])) return list[i]; } catch(e){}
+    }
+    return "";
+  }
+
+  function stamp(){
+    var d = new Date();
+    function p(n){ return (n < 10 ? "0" : "") + n; }
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes());
+  }
+
+  function setProgress(pct){
+    document.getElementById("progBar").style.width = Math.max(0, Math.min(100, pct)) + "%";
+  }
+
+  function paintIdleStage(){
+    drawBackdrop(stageCtx);
+    stageCtx.save();
+    stageCtx.fillStyle = "rgba(255,255,255,0.9)";
+    stageCtx.textAlign = "center";
+    stageCtx.font = '800 46px ' + VID.FONT;
+    stageCtx.fillText("🎬", VID.W / 2, VID.H / 2 - 40);
+    stageCtx.font = '700 34px ' + VID.FONT;
+    stageCtx.fillText("9:16 영상 미리보기", VID.W / 2, VID.H / 2 + 30);
+    stageCtx.font = '600 24px ' + VID.FONT;
+    stageCtx.fillStyle = "rgba(255,255,255,0.6)";
+    stageCtx.fillText("아래 버튼을 누르면 여기서 바로 녹화돼요", VID.W / 2, VID.H / 2 + 82);
+    stageCtx.restore();
+  }
+
+  function resetRenderUI(){
+    var btn = document.getElementById("renderBtn");
+    btn.disabled = false;
+    btn.textContent = "🎬 이 화면에서 바로 영상 만들기";
+    VID.running = false;
+  }
+
+  function finishVideo(blob){
+    var mime = (blob.type || VID.mime || "video/webm").split(";")[0];
+    var ext = mime.indexOf("mp4") > -1 ? "mp4" : "webm";
+    var url = URL.createObjectURL(blob);
+    if (VID.url) URL.revokeObjectURL(VID.url);
+    VID.url = url;
+
+    var v = document.getElementById("outVideo");
+    v.src = url;
+
+    var dl = document.getElementById("dlBtn");
+    dl.href = url;
+    dl.setAttribute("download", "릴스_" + String(state.place || "영상").replace(/[\\/:*?"<>|]/g, "").slice(0, 16) + "_" + stamp() + "." + ext);
+    dl.textContent = "📥 영상 저장하기 (" + ext.toUpperCase() + ")";
+
+    var mb = (blob.size / 1048576).toFixed(1);
+    document.getElementById("fileInfo").textContent = "✅ 완성 · " + ext.toUpperCase() + " · " + mb + "MB · 720×1280 · 30fps";
+    document.getElementById("resultBox").hidden = false;
+    setProgress(100);
+    document.getElementById("progTxt").textContent = "✅ 영상이 완성됐어요. 아래에서 재생해 보고 저장하세요.";
+    resetRenderUI();
+    toast("영상 완성! 저장 버튼을 눌러 주세요");
+    document.getElementById("resultBox").scrollIntoView({behavior: "smooth", block: "center"});
+  }
+
+  function startVideoRender(){
+    if (VID.running) return;
+
+    var btn = document.getElementById("renderBtn");
+    var progTxt = document.getElementById("progTxt");
+
+    if (!window.MediaRecorder || !stageCanvas.captureStream){
+      progTxt.textContent = "이 브라우저는 영상 녹화(MediaRecorder)를 지원하지 않아요. 크롬·엣지·사파리 최신 버전에서 열어 주세요.";
+      return;
+    }
+
+    VID.running = true;
+    btn.disabled = true;
+    btn.textContent = "영상 준비 중…";
+    document.getElementById("resultBox").hidden = true;
+    setProgress(2);
+
+    var cuts = state.cuts.slice();
+    if (!cuts.length) cuts = [{label: "", sub: "", kw: "", nar: ""}];
+    var disc = currentDisc();
+    var total = cuts.length * VID.CUT_SEC - (cuts.length - 1) * VID.XFADE;
+
+    var urls = state.selected.map(function(i){ return state.images[i]; }).filter(Boolean).slice(0, 12);
+    progTxt.textContent = urls.length ? "사진 준비 중… 0/" + urls.length : "사진 없이 자막 위주로 만들게요";
+
+    var okCount = 0;
+    var loaded = new Array(urls.length);
+    var nextIdx = 0;
+    function worker(){
+      if (nextIdx >= urls.length) return Promise.resolve();
+      var my = nextIdx++;
+      return loadCorsImage(urls[my]).then(function(img){
+        loaded[my] = img;
+        okCount++;
+        setProgress(2 + Math.round(13 * okCount / Math.max(1, urls.length)));
+        progTxt.textContent = "사진 준비 " + okCount + "/" + urls.length + " (CORS 프록시 경유)";
+        return worker();
+      });
+    }
+    var workers = [];
+    for (var w = 0; w < Math.min(4, urls.length); w++) workers.push(worker());
+    var loads = Promise.all(workers).then(function(){ return loaded; });
+
+    Promise.all(loads).then(function(loaded){
+      var got = loaded.filter(Boolean);
+      var photos = cuts.map(function(){ return []; });
+      got.forEach(function(img, idx){ photos[idx % cuts.length].push(img); });
+
+      progTxt.textContent = got.length
+        ? "녹화 시작 · 사진 " + got.length + "장 · " + total.toFixed(1) + "초"
+        : "사진을 못 불러와 자막·배경 위주로 녹화해요";
+
+      /* 오디오 */
+      var ac = null, dest = null;
+      try {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (AC){
+          ac = new AC();
+          if (ac.state === "suspended" && ac.resume) ac.resume();
+          dest = ac.createMediaStreamDestination();
+          startBgm(ac, dest, total, state.bgm);
+        }
+      } catch(e){ ac = null; dest = null; }
+
+      /* 캔버스 → 스트림 */
+      var stream;
+      try {
+        stream = stageCanvas.captureStream(VID.FPS);
+      } catch(e){
+        progTxt.textContent = "캔버스를 녹화할 수 없어요 (사진 출처의 CORS 문제). 사진을 폰 사진으로 바꿔 다시 시도해 주세요.";
+        resetRenderUI();
+        return;
+      }
+
+      var tracks = stream.getVideoTracks().slice();
+      if (dest) tracks = tracks.concat(dest.stream.getAudioTracks());
+      var mix = new MediaStream(tracks);
+
+      VID.mime = pickMime();
+      var opts = { videoBitsPerSecond: 4500000 };
+      if (VID.mime) opts.mimeType = VID.mime;
+      if (dest) opts.audioBitsPerSecond = 128000;
+
+      var rec = null;
+      try { rec = new MediaRecorder(mix, opts); }
+      catch(e){ try { rec = new MediaRecorder(mix); } catch(e2){ rec = null; } }
+      if (!rec){
+        progTxt.textContent = "이 브라우저에서는 영상 녹화가 시작되지 않아요. 다른 브라우저로 열어 주세요.";
+        resetRenderUI();
+        return;
+      }
+      console.log("[reels] MediaRecorder", rec.mimeType || VID.mime);
+
+      var chunks = [];
+      rec.ondataavailable = function(e){ if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onstop = function(){
+        if (!chunks.length){
+          progTxt.textContent = "녹화된 데이터가 없어요. 다시 시도해 주세요.";
+          resetRenderUI();
+          return;
+        }
+        finishVideo(new Blob(chunks, {type: rec.mimeType || VID.mime || "video/webm"}));
+        if (ac && ac.close) { try { ac.close(); } catch(e){} }
+      };
+
+      /* 프레임 그리기 */
+      function drawFrame(t){
+        var step = VID.CUT_SEC - VID.XFADE;
+        var idx = Math.max(0, Math.min(cuts.length - 1, Math.floor(t / step)));
+        var lt = t - idx * step;
+        var cut = cuts[idx] || {};
+
+        drawBackdrop(stageCtx);
+
+        var group = photos[idx] || [];
+        if (idx > 0 && lt < VID.XFADE && (photos[idx - 1] || []).length){
+          var p = lt / VID.XFADE;
+          drawScenePhoto(idx - 1, VID.CUT_SEC - 0.01, 1 - p);
+          drawScenePhoto(idx, lt, p);
+        } else {
+          drawScenePhoto(idx, lt, 1);
+        }
+
+        drawVignette(stageCtx);
+        drawWatermark(stageCtx);
+        drawBadge(stageCtx, disc.badge);
+        drawSubtitle(stageCtx, cut.sub, cut.kw, state.subStyle, Math.min(1, lt / 0.32));
+      }
+
+      function drawScenePhoto(i, lt, alpha){
+        var group = photos[i] || [];
+        if (!group.length) return;
+        var k = group.length;
+        var seg = VID.CUT_SEC / k;
+        var pi = Math.max(0, Math.min(k - 1, Math.floor(lt / seg)));
+        var pp = Math.max(0, Math.min(1, (lt - pi * seg) / seg));
+        var d1 = pi % 2 === 0 ? 1 : -1;
+        var d2 = pi % 3 === 0 ? 1 : -1;
+        if (pi > 0 && (lt - pi * seg) < 0.24){
+          drawPhoto(stageCtx, group[pi - 1], 1, d1, d2, alpha * (1 - (lt - pi * seg) / 0.24));
+        }
+        drawPhoto(stageCtx, group[pi], pp, d1, d2, alpha);
+      }
+
+      drawFrame(0);
+      rec.start(250);
+      var t0 = performance.now();
+      var timer = setInterval(function(){
+        var t = (performance.now() - t0) / 1000;
+        if (t >= total){
+          clearInterval(timer);
+          drawFrame(total - 0.001);
+          setProgress(97);
+          progTxt.textContent = "영상 마무리 중…";
+          btn.textContent = "영상 마무리 중…";
+          setTimeout(function(){ try { rec.stop(); } catch(e){} }, 320);
+          return;
+        }
+        drawFrame(t);
+        var pct = Math.min(99, Math.round(100 * t / total));
+        setProgress(15 + Math.round(80 * t / total));
+        btn.textContent = "🎬 영상 만드는 중… " + pct + "%";
+        progTxt.textContent = "🔴 녹화 중 · " + pct + "% · " + t.toFixed(1) + "s / " + total.toFixed(1) + "s";
+      }, 1000 / VID.FPS);
+    }).catch(function(e){
+      console.error(e);
+      progTxt.textContent = "영상을 만들지 못했어요. 다시 시도해 주세요. (" + (e && e.message ? e.message : e) + ")";
+      resetRenderUI();
+    });
+  }
+
+  /* ── 성우 미리듣기 (파일에는 안 들어감) ─────────────────────────── */
+  function previewVoice(){
+    if (!("speechSynthesis" in window)){
+      toast("이 브라우저는 목소리 미리듣기를 지원하지 않아요");
+      return;
+    }
+    if (state.voice === "none"){
+      toast("지금은 ‘성우 없음’으로 설정돼 있어요");
+      return;
+    }
+    var text = (state.cuts[0] && state.cuts[0].nar) || state.title || "";
+    if (!text) return;
+    var map = {
+      sunhi_bright: {rate: 1.05, pitch: 1.2},
+      sunhi_calm: {rate: 0.98, pitch: 1.0},
+      injoon_calm: {rate: 1.0, pitch: 0.8}
+    };
+    var v = map[state.voice] || map.sunhi_bright;
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = "ko-KR";
+    u.rate = v.rate;
+    u.pitch = v.pitch;
+    try { window.speechSynthesis.cancel(); } catch(e){}
+    window.speechSynthesis.speak(u);
+    toast("미리듣기 재생 중 · 영상 파일에는 안 들어가요");
+  }
+
+  document.getElementById("renderBtn").addEventListener("click", function(){
+    document.getElementById("renderCard").scrollIntoView({behavior: "smooth", block: "start"});
+    startVideoRender();
   });
 
+  document.getElementById("againBtn").addEventListener("click", function(){
+    startVideoRender();
+  });
+
+  document.getElementById("ttsBtn").addEventListener("click", previewVoice);
+
+  document.getElementById("photoFiles").addEventListener("change", function(e){
+    var files = Array.prototype.slice.call(e.target.files || []);
+    if (!files.length) return;
+    files.forEach(function(f){
+      state.images.push(URL.createObjectURL(f));
+      state.selected.push(state.images.length - 1);
+    });
+    renderPhotos();
+    renderPreview();
+    renderSummary();
+    saveDraft();
+    toast(files.length + "장 추가! 영상에 그대로 들어가요");
+    e.target.value = "";
+  });
+
+  paintIdleStage();
   renderAll();
 })();
 </script>
