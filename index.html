@@ -824,19 +824,28 @@
                nar: "직접 써 보고 느낀 점만 솔직하게 정리했어요!"},
               {hook: "장단점까지!", kw: "장단점",
                lines: ["장단점까지", "한눈에 보기!"],
-               nar: "좋았던 점과 아쉬웠던 점을 같이 적어 두었어요!"}],
+               nar: "좋았던 점과 아쉬웠던 점을 같이 적어 두었어요!"},
+              {hook: "저장 각!", kw: "저장",
+               lines: ["저장해 두고", "천천히 보기!"],
+               nar: "저장해 두고 필요할 때 다시 보시면 좋아요!"}],
     place: [{hook: "가족 외식 딱!", kw: "외식",
              lines: ["대표 메뉴부터", "한 번에 정리!"],
              nar: "메뉴부터 자리까지 한 번에 정리해 봤어요!"},
             {hook: "저장 각!", kw: "저장",
              lines: ["가족 외식 코스", "부담 없어요!"],
-             nar: "아이랑 같이 가기 부담 없는 곳을 찾으셨다면 딱이에요!"}],
+             nar: "아이랑 같이 가기 부담 없는 곳을 찾으셨다면 딱이에요!"},
+            {hook: "한 번 더 가고 싶은 곳!", kw: "한 번 더",
+             lines: ["재방문 각", "찐 만족!"],
+             nar: "다시 한 번 가고 싶을 만큼 만족스러웠어요!"}],
     general: [{hook: "솔직 후기!", kw: "후기",
                lines: ["직접 해 본", "솔직 후기!"],
                nar: "직접 해 보고 느낀 점만 골라서 정리했어요!"},
               {hook: "핵심만 콕!", kw: "핵심",
                lines: ["핵심만 콕", "정리했어요!"],
-               nar: "시간 없으실 때 핵심만 빠르게 보실 수 있어요!"}]
+               nar: "시간 없으실 때 핵심만 빠르게 보실 수 있어요!"},
+              {hook: "한눈에 정리!", kw: "한눈에",
+               lines: ["모아서 정리", "한눈에 보기!"],
+               nar: "한 번에 모아서 정리해 두었어요!"}]
   };
 
   /* 평서형·일기체 어미를 말하듯이 어미로 (마지막 안전장치) */
@@ -868,17 +877,25 @@
 
   function analyzeCopy(title, paras){
     var kind = detectKind(title, paras);
+    var name = displayName(title, kind);
     var body = cleanLine([title].concat(paras || []).join(" \n "));
+    var head = cleanLine(title);
     var cards = [];
     var pool = kind === "general" ? COPY_CARDS.concat(COPY_GENERAL) : COPY_CARDS;
     pool.forEach(function(cd){
       if (kind !== "general" && cd.scope !== kind) return;
-      var hits = (body.match(new RegExp(cd.re.source, "g")) || []).length;
+      var re = new RegExp(cd.re.source, "g");
+      var hits = (body.match(re) || []).length;
       if (!hits) return;
-      cards.push({card: cd, hits: hits, score: cd.w + Math.min(1.6, 0.2 * (hits - 1))});
+      /* 제목에 있는 이야기가 그 글의 훅이므로 제목 쪽 신호를 조금 더 본다 */
+      var tHits = (head.match(new RegExp(cd.re.source, "g")) || []).length;
+      var score = cd.w + Math.min(1.6, 0.2 * (hits - 1)) + Math.min(1.6, 1.6 * tHits);
+      /* 이름(제목에 그대로 나오는 말)은 화면에 이미 보이니 같은 말을 반복하는 카드는 뒤로 */
+      if (cd.kw && name && name.indexOf(cd.kw) > -1) score -= 1.2;
+      cards.push({card: cd, hits: hits, score: score});
     });
     cards.sort(function(a, b){ return b.score - a.score; });
-    return {kind: kind, name: displayName(title, kind), cards: cards};
+    return {kind: kind, name: name, cards: cards};
   }
 
   function closeCopy(kind, disclosure){
@@ -907,29 +924,50 @@
     var kind = an.kind;
     var name = an.name || (kind === "place" ? "여기" : "이 제품");
     var nameLine = fitOne(name, 13) || name;
-    var fallback = COPY_FALLBACK[kind] || COPY_FALLBACK.general;
-
-    /* 신호가 강한 카드부터: 1컷 훅 / 2컷 / 3컷 에 하나씩 */
-    var picks = [], used = {};
-    an.cards.forEach(function(c){
-      if (picks.length >= 3) return;
-      if (used[c.card.id]) return;
-      used[c.card.id] = 1;
-      picks.push(c.card);
+    var fallback = (COPY_FALLBACK[kind] || COPY_FALLBACK.general).map(function(f, i){
+      f.id = f.id || ("fb_" + kind + "_" + i);
+      return f;
     });
-    while (picks.length < 3) picks.push(fallback[picks.length % fallback.length]);
-
-    /* 1컷 훅은 이름과 같은 단어를 반복하지 않는 카드로 */
-    var nameTokens = name.split(/\s+/).filter(function(w){ return w.length >= 2; });
+    var ranked = an.cards.map(function(c){ return c.card; });
+    var nameTokens = nameLine.split(/\s+/).filter(function(w){ return w.length >= 2; });
     function sharesName(hook){
       return nameTokens.some(function(w){ return hook && hook.indexOf(w) > -1; });
     }
-    var hookCard = picks[0];
-    for (var pi = 0; pi < picks.length; pi++){
-      if (!sharesName(picks[pi].hook) && picks[pi].hook){ hookCard = picks[pi]; break; }
+
+    /* 1컷 훅: 이름과 같은 단어를 반복하지 않는 가장 센 카드 */
+    var hookCard = null;
+    var hookPool = ranked.concat(fallback);
+    for (var hi = 0; hi < hookPool.length; hi++){
+      if (hookPool[hi].hook && !sharesName(hookPool[hi].hook)){ hookCard = hookPool[hi]; break; }
     }
-    var rest = picks.filter(function(c){ return c !== hookCard; });
-    var c2 = rest[0] || fallback[0], c3 = rest[1] || fallback[1];
+    if (!hookCard) hookCard = ranked[0] || fallback[0];
+
+    /* 2·3컷: 훅 카드와 겹치지 않는 카드부터 (id 중복 없이) */
+    var usedIds = {};
+    usedIds[hookCard.id] = 1;
+    var picks = [];
+    ranked.concat(fallback).forEach(function(c){
+      if (picks.length >= 2) return;
+      if (usedIds[c.id]) return;
+      usedIds[c.id] = 1;
+      picks.push(c);
+    });
+    for (var fi = 0; fi < fallback.length && picks.length < 2; fi++){
+      if (usedIds[fallback[fi].id]) continue;
+      usedIds[fallback[fi].id] = 1;
+      picks.push(fallback[fi]);
+    }
+    while (picks.length < 2) picks.push(fallback[picks.length % fallback.length]);
+    var c2 = picks[0], c3 = picks[1];
+    var hookLine = hookCard.hook || (kind === "place" ? "가족 외식 딱!" : "찐 후기 공개!");
+    var hookSub = nameLine + "\n" + hookLine;
+    var hookKw = (hookCard.kw && hookSub.indexOf(hookCard.kw) > -1) ? hookCard.kw : "";
+    if (!hookKw){
+      var toks = hookLine.replace(/[!?~]/g, "").split(" ").filter(function(w){
+        return w.length >= 2 && nameLine.indexOf(w) < 0;
+      });
+      hookKw = toks.length ? toks[toks.length - 1].replace(/[,.!?]/g, "") : "";
+    }
 
     var nm = nameLine;
     function narrateIntro(){
@@ -947,10 +985,9 @@
     }
 
     var close = closeCopy(kind, disclosure);
-    var hookLine = hookCard.hook || (kind === "place" ? "가족 외식 딱!" : "찐 후기 공개!");
 
     var cuts = [
-      {label: "1. 첫 2초 훅", sub: nm + "\n" + hookLine, kw: hookCard.kw || "", nar: toSoft(narrateIntro())},
+      {label: "1. 첫 2초 훅", sub: hookSub, kw: hookKw, nar: toSoft(narrateIntro())},
       {label: "2. 핵심 장점", sub: c2.lines.join("\n"), kw: c2.kw || "", nar: toSoft(c2.nar)},
       {label: "3. 실사용 포인트", sub: c3.lines.join("\n"), kw: c3.kw || "", nar: toSoft(c3.nar)},
       {label: "4. 마무리 추천", sub: close.lines.join("\n"), kw: close.kw || "", nar: toSoft(close.nar)}
@@ -966,7 +1003,7 @@
       }
     });
     cuts.kind = kind;
-    cuts.matched = picks.map(function(p){ return p.id; });
+    cuts.matched = [hookCard.id, c2.id, c3.id];
     return cuts;
   }
 
