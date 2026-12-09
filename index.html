@@ -622,7 +622,9 @@
   }
 
   function displayName(title, kind){
-    var t = cleanLine(String(title || "").replace(/\[[^\]]*\]/g, " "));
+    var raw = String(title || "");
+    // 장소 글은 [부산진역] 같은 대괄호 지역명을 이름에 살리고, 제품 글은 [내돈내산] 같은 꼬리표를 뺀다
+    var t = cleanLine(kind === "place" ? raw.replace(/\[([^\]]*)\]/g, " $1 ") : raw.replace(/\[[^\]]*\]/g, " "));
     var first = t.split(/[,·|/]/)[0] || t;
     var words = first.split(" ").filter(Boolean);
     var out = [];
@@ -696,8 +698,9 @@
     }
     var best = "";
     tokens.forEach(function(w){
+      w = w.replace(/(에서|에게|부터|까지|으로|랑|은|는|이|가|을|를|도|에|의|와|과|로|만|보다)$/, "");
       if (w.length < 2 || w.length > 10) return;
-      if (/^(그리고|그런데|정말|너무|진짜|제가|저는|이건|이게|그게|그건|그냥|조금|하나|처음|지금)$/.test(w)) return;
+      if (/^(그리고|그런데|정말|너무|진짜|제가|저는|이건|이게|그게|그건|그냥|조금|하나|처음|지금|정도)$/.test(w)) return;
       if (/(요|다|죠|네|까|니다|해서|하고|하면|해서요)$/.test(w)) return;
       if (w.length > best.length) best = w;
     });
