@@ -1327,9 +1327,9 @@
   }
 
   function pickMime(hasAudio){
+    // 2026-12 크롬 실측: video/mp4 + AAC(mp4a.40.2)는 dataavailable 이 하나도 오지 않아
+    // 파일이 만들어지지 않음 → MP4 는 avc1(오디오는 브라우저가 넣는 opus)로 녹화한다.
     var list = hasAudio ? [
-      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
-      "video/mp4;codecs=avc1,mp4a.40.2",
       "video/mp4;codecs=avc1.42E01E",
       "video/mp4;codecs=avc1",
       "video/mp4",
@@ -1501,8 +1501,22 @@
       console.log("[reels] MediaRecorder", rec.mimeType || VID.mime);
 
       var chunks = [];
+      var finished = false;
       rec.ondataavailable = function(e){ if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onerror = function(e){
+        console.warn("[reels] recorder error", e && e.error);
+        if (finished) return;
+        finished = true;
+        if (chunks.length){
+          finishVideo(new Blob(chunks, {type: rec.mimeType || VID.mime || "video/webm"}));
+        } else {
+          progTxt.textContent = "녹화 중 오류가 났어요. 다시 시도해 주세요.";
+          resetRenderUI();
+        }
+      };
       rec.onstop = function(){
+        if (finished) return;
+        finished = true;
         if (!chunks.length){
           progTxt.textContent = "녹화된 데이터가 없어요. 다시 시도해 주세요.";
           resetRenderUI();
@@ -1563,6 +1577,17 @@
           progTxt.textContent = "영상 마무리 중…";
           btn.textContent = "영상 마무리 중…";
           setTimeout(function(){ try { rec.stop(); } catch(e){} }, 320);
+          // 안전장치: stop 후 5초 안에 마무리되지 않으면 모인 데이터로 마무리
+          setTimeout(function(){
+            if (finished) return;
+            finished = true;
+            if (chunks.length){
+              finishVideo(new Blob(chunks, {type: rec.mimeType || VID.mime || "video/webm"}));
+            } else {
+              progTxt.textContent = "녹화 데이터를 받지 못했어요. 다시 시도해 주세요.";
+              resetRenderUI();
+            }
+          }, 5000);
           return;
         }
         drawFrame(t);
