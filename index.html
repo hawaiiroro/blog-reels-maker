@@ -1441,7 +1441,7 @@
     for (var w = 0; w < Math.min(4, urls.length); w++) workers.push(worker());
     var loads = Promise.all(workers).then(function(){ return loaded; });
 
-    Promise.all(loads).then(function(loaded){
+    loads.then(function(loaded){
       var got = loaded.filter(Boolean);
       var photos = cuts.map(function(){ return []; });
       got.forEach(function(img, idx){ photos[idx % cuts.length].push(img); });
