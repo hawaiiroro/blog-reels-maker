@@ -563,11 +563,15 @@
       var s = line.trim();
       if (!s) return;
       if (/^(Title|URL Source|Markdown Content|Published Time|Warning):/i.test(s)) return;
-      if (s.indexOf("![") === 0) return;
+      if (s.indexOf("![") === 0 || s.indexOf("[![") === 0) return;
       if (s === "​" || s === "**​**") return;
       if (/^©\s*NAVER/i.test(s)) return;
       var bare = s.replace(/\*\*/g, "").trim();
       if (!bare) return;
+      bare = bare.replace(/^[✔✓☑•·※\-–—]+\s*/, "").trim();
+      if (!bare) return;
+      // 마크다운 링크/이미지 줄(예: [![Image 1](...)](...)) 은 본문이 아니므로 제외
+      if (bare.charAt(0) === "[" && bare.indexOf("](http") > -1) return;
       if (bare.charAt(0) === "#"){
         (bare.match(/#[^\s#]+/g) || []).forEach(function(t){ tags.push(t); });
         return;
