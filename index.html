@@ -510,6 +510,7 @@
   var KIND_PLACE = /(맛집|식당|카페|짬뽕|국밥|방문|주차|매장|메뉴|웨이팅|포장|외식|분식|고기집|베이커리|디저트|술집|브런치|맛있|먹으러|한\s?끼)/;
   var KIND_PRODUCT = /(내돈내산|제품|사용|써\s?보|후기|리뷰|육아템|과즙망|치약|기저귀|유모차|젖병|턱받이|크림|바디워시|체온계|청소기|전집|사이즈|성분|소재|구매|설치|아기|아이)/;
   var CONN_END = /(해서|하니|해도|하고|하며|하던|하니까|하면서|하지만|어서|아서|으니|지만|는데|니까|면서|려고|다가|거나|든지|도록|길래|더니|었고|았고|겠고|나서|주고|두고)$/;
+  var TIME_END = /(동안|때문에|뒤에|후에|전에|만큼|대로|정도|다음|그때|이때)$/;
   var NOUN_LIKE = /(광고|사고|최고|보고|신고|참고|노래|생각|기억|사용|장난|농담|공고|예고)$/;
 
   function detectKind(title, paras){
@@ -561,6 +562,7 @@
       var bare = w.replace(/[^\w가-힣]/g, "");
       var boundary = /[,;]$/.test(w)
         || CONN_END.test(w)
+        || (TIME_END.test(bare) && bare.length >= 2)
         || (/[고서면며러]$/.test(bare) && bare.length >= 3 && !NOUN_LIKE.test(bare));
       if (boundary && i < words.length - 1){
         out.push(cur.join(" "));
@@ -664,7 +666,7 @@
     if (c.emph) sc += 2.5;
     if (/[.!?]$/.test(t)) sc += 2;
     if (/(요|다|죠|네|까|습니다|했다|된다|였다|이었다|줬다|났다|줘요|해요|어요|아요)[.!?]?$/.test(t)) sc += 1.5;
-    if (c.part) sc -= 0.9;
+    if (c.part) sc -= 1.5;
     keys.forEach(function(k){ if (t.indexOf(k) > -1) sc += 2.2; });
     if (/혼자|편해|편했|좋|쉬|잘|덜|뚝딱|빠르|깔끔|가성비|추천|실사용|없|줄|만족|쏙쏙|신기/.test(t)) sc += 1.2;
     var L = t.length;
@@ -704,7 +706,8 @@
 
   function buildHook(title, name){
     var t = cleanLine(String(title || "").replace(/\[[^\]]*\]/g, " ")).replace(/[!?]+$/, "");
-    var clauses = splitClauses(t);
+    // 제목은 쉼표 단위로만 나눈다 (연결어미에서 또 쪼개면 "...먹으니"처럼 말이 끊긴다)
+    var clauses = t.split(/\s*[,·|/+]\s*/).map(function(x){ return x.trim(); }).filter(Boolean);
     var best = null;
     clauses.forEach(function(c){
       var lines = toLines(c);
