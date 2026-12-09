@@ -204,8 +204,81 @@
   .file-row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
   footer { text-align: center; font-size: 11.5px; color: var(--muted); padding: 6px 0 4px; }
 </style>
+<!-- viewctl:start -->
+<style>
+
+  /* ===== 화면 폭·전체화면 조절 (viewctl) ===== */
+  :root{--page-max:100%;--vb-bg:linear-gradient(180deg,#8E1119,#A3181F);--vb-ink:#FFF1D2;--vb-line:rgba(255,255,255,.22);--vb-on-bg:#FFF6E4;--vb-on-ink:#8E1119}
+  html[data-view="narrow"]{--page-max:560px}
+  .viewbar{
+    position:sticky;top:0;z-index:90;
+    display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;
+    padding:calc(6px + env(safe-area-inset-top)) 12px 6px;
+    background:var(--vb-bg);color:var(--vb-ink);
+    border-bottom:1px solid var(--vb-line);
+    box-shadow:0 2px 12px rgba(60,30,10,.10);
+    font-size:12px;font-family:'Pretendard',system-ui,-apple-system,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+  }
+  .vb-group{display:inline-flex;padding:2px;gap:2px;border-radius:999px;background:rgba(0,0,0,.18)}
+  .vb-btn{
+    border:1px solid transparent;background:transparent;color:inherit;font:inherit;font-weight:800;
+    font-size:12px;line-height:1;padding:7px 11px;border-radius:999px;cursor:pointer;
+    -webkit-tap-highlight-color:transparent;white-space:nowrap;
+  }
+  .vb-btn[aria-pressed="true"]{background:var(--vb-on-bg);color:var(--vb-on-ink);border-color:var(--vb-on-bg);box-shadow:0 2px 0 rgba(0,0,0,.14)}
+  .vb-btn:hover{background:rgba(255,255,255,.16)}
+  .vb-btn[aria-pressed="true"]:hover{background:var(--vb-on-bg)}
+  .vb-fs{border-color:var(--vb-line);background:rgba(255,255,255,.10);font-weight:700}
+  .vb-toast{
+    position:fixed;left:50%;bottom:calc(94px + env(safe-area-inset-bottom));transform:translate(-50%,12px);
+    background:rgba(30,22,16,.94);color:#FFF3DE;font-size:12.5px;font-weight:700;padding:10px 16px;border-radius:999px;
+    max-width:calc(100% - 40px);text-align:center;opacity:0;pointer-events:none;
+    transition:opacity .2s ease,transform .2s ease;z-index:99;
+  }
+  .vb-toast.on{opacity:1;transform:translate(-50%,0)}
+  html.fs-fallback header{display:none !important}
+  @media (max-width:430px){.vb-btn{font-size:11.5px;padding:6px 9px}}
+  /* 좁게(기본폭) 모드에서는 휴대폰처럼 한 줄씩 */
+  html[data-view="narrow"] main,
+  html[data-view="narrow"] footer,
+  html[data-view="narrow"] .top-in,
+  html[data-view="narrow"] .topbar,
+  html[data-view="narrow"] .wrap,
+  html[data-view="narrow"] .tabbar{max-width:min(560px,100%)}
+  html[data-view="narrow"] .cards,
+  html[data-view="narrow"] .songs,
+  html[data-view="narrow"] .tips ul,
+  html[data-view="narrow"] .grid-main{grid-template-columns:1fr}
+  html[data-view="narrow"] .menu,
+  html[data-view="narrow"] .mgrid,
+  html[data-view="narrow"] .order-grid{grid-template-columns:repeat(2,1fr)}
+
+  /* ===== 페이지: 블로그 릴스 메이커 ===== */
+  :root{--vb-bg:var(--card);--vb-ink:var(--ink);--vb-line:var(--line);--vb-on-bg:var(--accent);--vb-on-ink:#fff}
+  .viewbar{margin:-14px -14px 14px;border-radius:0 0 14px 14px}
+  .wrap{max-width:var(--page-max)}
+  .fab-cta{max-width:min(720px,100%)}
+  @media (min-width:720px){
+    .grid-main{grid-template-columns:1.2fr .8fr;align-items:start}
+    .preview-col{position:sticky;top:56px}
+  }
+
+</style>
+<script>(function(){var v="wide";try{v=localStorage.getItem("pickle.view")||"wide";}catch(e){}document.documentElement.setAttribute("data-view",v==="narrow"?"narrow":"wide");})();</script>
+<!-- viewctl:end -->
 </head>
 <body>
+<!-- viewctl-bar:start -->
+<div class="viewbar" role="group" aria-label="화면 보기 설정">
+  <div class="vb-group" role="group" aria-label="화면 폭">
+    <button type="button" class="vb-btn" data-view-set="wide" aria-pressed="true" title="화면 폭에 꽉 차게 보기">🖥️ 꽉차게</button>
+    <button type="button" class="vb-btn" data-view-set="narrow" aria-pressed="false" title="휴대폰 폭으로 좁게 보기">📱 기본폭</button>
+  </div>
+  <button type="button" class="vb-btn vb-fs" id="vbFull" aria-pressed="false" title="브라우저 안내줄까지 숨기고 전체화면">⛶ 전체화면</button>
+</div>
+<div class="vb-toast" id="vbToast" role="status" aria-live="polite"></div>
+<!-- viewctl-bar:end -->
+
 <div class="wrap">
   <header class="hero">
     <div>
@@ -2603,5 +2676,95 @@
   renderAll();
 })();
 </script>
+<!-- viewctl-script:start -->
+<script>
+(function(){
+  "use strict";
+  var html = document.documentElement;
+  var KEY = "pickle.view";
+  var fsBtn = document.getElementById("vbFull");
+  var toastEl = document.getElementById("vbToast");
+  var tTimer = null;
+
+  function toast(msg){
+    if(!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add("on");
+    clearTimeout(tTimer);
+    tTimer = setTimeout(function(){ toastEl.classList.remove("on"); }, 2400);
+  }
+
+  function markView(v){
+    var bs = document.querySelectorAll("[data-view-set]");
+    for(var i=0;i<bs.length;i++){
+      bs[i].setAttribute("aria-pressed", bs[i].getAttribute("data-view-set") === v ? "true" : "false");
+    }
+    html.setAttribute("data-view", v);
+  }
+
+  function setView(v){
+    v = (v === "narrow") ? "narrow" : "wide";
+    try { localStorage.setItem(KEY, v); } catch(e){}
+    markView(v);
+    toast(v === "narrow" ? "휴대폰 폭으로 좁게 봐요." : "화면 폭에 꽉 차게 봐요.");
+  }
+
+  var saved = null;
+  try { saved = localStorage.getItem(KEY); } catch(e){}
+  markView(saved === "narrow" ? "narrow" : "wide");
+
+  document.addEventListener("click", function(e){
+    var b = e.target.closest ? e.target.closest("[data-view-set]") : null;
+    if(!b) return;
+    setView(b.getAttribute("data-view-set"));
+  });
+
+  function fsElement(){
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+  function paintFs(){
+    if(!fsBtn) return;
+    if(fsElement()){ fsBtn.textContent = "⤡ 나가기"; fsBtn.setAttribute("aria-pressed","true"); return; }
+    if(html.classList.contains("fs-fallback")){ fsBtn.textContent = "⤢ 원래대로"; fsBtn.setAttribute("aria-pressed","true"); return; }
+    fsBtn.textContent = "⛶ 전체화면"; fsBtn.setAttribute("aria-pressed","false");
+  }
+  function enterFallback(){
+    html.classList.add("fs-fallback");
+    paintFs();
+    try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch(e){ window.scrollTo(0,0); }
+    toast("이 브라우저는 전체화면을 지원하지 않아 위쪽 큰 제목을 접었어요.");
+  }
+  function exitFs(){
+    var ex = document.exitFullscreen || document.webkitExitFullscreen;
+    if(!ex) return;
+    try {
+      var p = ex.call(document);
+      if(p && p.catch) p.catch(function(){});
+    } catch(e){}
+  }
+
+  if(fsBtn){
+    fsBtn.addEventListener("click", function(){
+      if(fsElement()){ exitFs(); return; }
+      if(html.classList.contains("fs-fallback")){ html.classList.remove("fs-fallback"); paintFs(); return; }
+      var req = html.requestFullscreen || html.webkitRequestFullscreen;
+      if(!req){ enterFallback(); return; }
+      var threw = false;
+      try {
+        var p = req.call(html, { navigationUI: "hide" });
+        if(p && p.catch) p.catch(function(){ enterFallback(); });
+      } catch(e){ threw = true; }
+      if(threw){ enterFallback(); return; }
+      setTimeout(function(){
+        if(!fsElement() && !html.classList.contains("fs-fallback")) enterFallback();
+      }, 700);
+    });
+  }
+  document.addEventListener("fullscreenchange", paintFs);
+  document.addEventListener("webkitfullscreenchange", paintFs);
+  paintFs();
+})();
+</script>
+<!-- viewctl-script:end -->
 </body>
 </html>
