@@ -467,7 +467,9 @@
     function trimSub(s){
       s = String(s || "").replace(/[☺️✨️ㅎㅋ~]+/g, "").trim();
       if (s.length <= 15) return s;
-      return s.slice(0, 14).trim() + "\n" + s.slice(14, 27).trim();
+      var cut = s.lastIndexOf(" ", 14);
+      if (cut < 6) cut = 14;
+      return s.slice(0, cut).trim() + "\n" + s.slice(cut).trim().slice(0, 13);
     }
 
     var c1nar, c4nar;
@@ -515,7 +517,9 @@
       var base = u.split("?")[0];
       if (seen[base]) return;
       seen[base] = 1;
-      out.push(u.replace(/type=w\d+/, "type=w800"));
+      u = u.replace(/type=w\d+/, "type=w800");
+      if (u.indexOf("mblogthumb-phinf") > -1 && u.indexOf("?") < 0) u += "?type=w800";
+      out.push(u);
     });
     return out.slice(0, 16);
   }
