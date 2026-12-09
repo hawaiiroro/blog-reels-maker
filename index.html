@@ -568,6 +568,7 @@
       if (/^©\s*NAVER/i.test(s)) return;
       var bare = s.replace(/\*\*/g, "").trim();
       if (!bare) return;
+      bare = bare.replace(/[\uFE0F\u200D]/g, "");
       bare = bare.replace(/^[✔✓☑•·※\-–—]+\s*/, "").trim();
       if (!bare) return;
       // 마크다운 링크/이미지 줄(예: [![Image 1](...)](...)) 은 본문이 아니므로 제외
