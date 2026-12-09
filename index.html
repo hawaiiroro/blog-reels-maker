@@ -1527,7 +1527,7 @@
     W: 720, H: 1280, OUT_W: 1080, OUT_H: 1920, SCALE: 1.5,
     FPS: 30, PHOTO_SEC: 2.75, MIN_SEC: 15, MAX_SEC: 18, TOTAL_SEC: 16.5, XFADE: 0.36,
     FONT: 'Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif',
-    running: false, url: null, mime: "", lastSec: 0
+    running: false, url: null, mime: "", lastSec: 0, lastFps: 0
   };
 
   var stageCanvas = document.getElementById("stageCanvas");
@@ -2106,6 +2106,10 @@
     var mb = (blob.size / 1048576).toFixed(1);
     var info = document.getElementById("fileInfo");
     var recSec = (VID.lastSec && VID.lastSec > 0) ? VID.lastSec : VID.TOTAL_SEC;
+    /* 기기가 느려 프레임이 적게 들어갔으면 미리 알려 준다 */
+    var fpsNote = (VID.lastFps && VID.lastFps < 20)
+      ? "<br>⚠️ 이 기기에선 초당 약 " + Math.round(VID.lastFps) + "장으로 녹화돼 움직임이 뚝뚝 끊길 수 있어요. 결과가 끊겨 보이면 <b>피클에게 맡기기</b>로 MP4(1080×1920·30fps)를 받아 주세요."
+      : "";
     info.className = "prog-txt";
     info.textContent = "✅ 완성 · " + ext.toUpperCase() + " · " + mb + "MB · 1080×1920 · " + recSec.toFixed(1) + "초";
     /* 저장 전에 실제 길이를 보여 준다 — 목표 시간보다 짧게 저장되면 바로 알 수 있게 */
@@ -2119,7 +2123,7 @@
           + ext.toUpperCase() + " · " + mb + "MB<br>브라우저가 녹화를 일찍 끊었어요. <b>🔄 다시 만들기</b>를 한 번 더 눌러 주세요.";
       } else {
         info.className = "prog-txt ok";
-        info.innerHTML = "✅ 완성 · <b>" + dur.toFixed(1) + "초</b> · " + ext.toUpperCase() + " · " + mb + "MB · 1080×1920 · 30fps";
+        info.innerHTML = "✅ 완성 · <b>" + dur.toFixed(1) + "초</b> · " + ext.toUpperCase() + " · " + mb + "MB · 1080×1920 · 30fps" + fpsNote;
       }
     };
     v.addEventListener("loadedmetadata", showDur);
@@ -2326,6 +2330,7 @@
       var t0 = performance.now();
       var stopped = false;
       var lastDraw = 0;
+      var drawnFrames = 0;
       /* 500ms 타임슬라이스로 청크를 꾸준히 받아 두면 모바일에서도 앞부분만 남지 않는다 */
       rec.start(500);
       var timer = setInterval(tick, 1000 / VID.FPS);
@@ -2351,6 +2356,7 @@
         if (t >= total){
           stopped = true;
           VID.lastSec = Math.min(t, total + 1.5);
+          VID.lastFps = drawnFrames / Math.max(0.1, t);
           drawFrame(total - 0.001);
           pushFrame();
           setProgress(97);
@@ -2378,6 +2384,7 @@
         }
         if (now - lastDraw < 1000 / VID.FPS - 3) return;   /* 같은 프레임을 두 번 그리지 않는다 */
         lastDraw = now;
+        drawnFrames++;
         drawFrame(t);
         pushFrame();
         var pct = Math.min(99, Math.round(100 * t / total));
