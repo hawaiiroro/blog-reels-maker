@@ -1860,6 +1860,7 @@
     sunhi_calm: {pitch: 0.96, rate: 0.90, want: "female"},
     injoon_calm: {pitch: 0.70, rate: 1.00, want: "male"}
   };
+  var VOICE_LABEL = {sunhi_bright: "밝은 여성 톤", sunhi_calm: "차분한 여성 톤", injoon_calm: "또렷한 남성 톤"};
   var MALE_VOICE = /(남성|male|injoon|injun|인준|민수|현우|준호)/i;
   var FEMALE_VOICE = /(여성|female|yuna|sunhi|heami|seoyeon|지현|유나|서연|희진|수진)/i;
 
@@ -1901,7 +1902,8 @@
     }
     var prof = VOICE_PROFILES[state.voice] || VOICE_PROFILES.sunhi_bright;
     var v = pickVoice(prof.want);
-    el.textContent = "🔈 " + (v ? v.name : "한국어 음성 찾는 중") + " · 피치 " + prof.pitch + " · 속도 " + prof.rate;
+    el.textContent = "🔈 " + (VOICE_LABEL[state.voice] || state.voice) + " · " + (v ? v.name : "한국어 음성 찾는 중")
+      + " · 피치 " + prof.pitch + " · 속도 " + prof.rate;
   }
 
   function previewVoice(auto){
@@ -1928,7 +1930,8 @@
       try { window.speechSynthesis.speak(u); } catch(e){}
     }, 90);
     updateVoiceInfo();
-    toast((auto ? "성우 바뀜 · " : "미리듣기 · ") + (v ? v.name : "기본 음성") + " · 피치 " + prof.pitch + " · 속도 " + prof.rate);
+    toast((auto ? "성우 바뀜 · " : "미리듣기 · ") + (VOICE_LABEL[state.voice] || state.voice) + " · "
+      + (v ? v.name : "기본 음성") + " · 피치 " + prof.pitch + " · 속도 " + prof.rate);
   }
 
   if ("speechSynthesis" in window && window.speechSynthesis.addEventListener){
