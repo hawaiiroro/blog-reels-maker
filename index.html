@@ -953,6 +953,9 @@
     state.selected = pickEven(state.images.length, 6);
     state.cuts = buildCuts(state.title, parsed.paras || [], state.tone);
     state.kind = state.cuts.kind || "general";
+    // 제목에 글이 스스로 밝힌 표시가 있으면 공정위 문구도 그에 맞춰 둔다 (칩으로 언제든 변경 가능)
+    if (/내돈내산/.test(state.title)) state.disclosure = "own_money";
+    else if (/(협찬|제공받|체험단)/.test(state.title)) state.disclosure = "sponsored";
     var tags = parsed.tags || [];
     state.hashtags = tags.length ? tags.slice(0, 7).join(" ") : "#내돈내산 #솔직후기 #네이버클립 #인스타릴스";
     state.pvIdx = 0;
