@@ -670,11 +670,11 @@
      hook: "과즙만 쏙쏙!", kw: "과즙",
      lines: ["과일 으깨기 끝", "과즙만 쏙쏙!"],
      nar: "과일을 으깨서 즙만 쏙 빠지니까 알갱이 없이 먹이기 좋더라고요!"},
-    {id: "parents_free", scope: "product", w: 2.8, re: /(부모|엄마|아빠)[^.\n]{0,18}(밥|식사|숟가락)/,
+    {id: "parents_free", scope: "product", w: 2.8, re: /(부모|엄마(?!표)|아빠(?!표))[^.\n]{0,18}(밥|식사|숟가락)/,
      hook: "밥 먹기 편해짐!", kw: "편하게",
      lines: ["부모는 편하게", "식사 시간 여유!"],
      nar: "부모가 밥 먹는 동안 아기가 혼자 먹어 줘서 정말 편해요!"},
-    {id: "easy_wash", scope: "product", w: 2.6, re: /(세척|분리|헹구|씻)/,
+    {id: "easy_wash", scope: "product", w: 2.9, re: /(세척|분리|헹구|씻)/,
      hook: "세척은 간단!", kw: "세척",
      lines: ["쏙 분리 세척", "설거지 간단!"],
      nar: "분리해서 씻으면 끝이라 세척이 정말 간단하더라고요!"},
@@ -889,9 +889,9 @@
       if (!hits) return;
       /* 제목에 있는 이야기가 그 글의 훅이므로 제목 쪽 신호를 조금 더 본다 */
       var tHits = (head.match(new RegExp(cd.re.source, "g")) || []).length;
-      var score = cd.w + Math.min(1.6, 0.2 * (hits - 1)) + Math.min(1.6, 1.6 * tHits);
+      var score = cd.w + Math.min(1.0, 0.18 * (hits - 1)) + Math.min(2.4, 2.2 * tHits);
       /* 이름(제목에 그대로 나오는 말)은 화면에 이미 보이니 같은 말을 반복하는 카드는 뒤로 */
-      if (cd.kw && name && name.indexOf(cd.kw) > -1) score -= 1.2;
+      if (cd.kw && name && name.indexOf(cd.kw) > -1) score -= 2.4;
       cards.push({card: cd, hits: hits, score: score});
     });
     cards.sort(function(a, b){ return b.score - a.score; });
