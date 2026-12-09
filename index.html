@@ -265,6 +265,7 @@
         <label class="cut-label" style="margin-top:10px">성우 목소리 (TTS)</label>
         <div class="chips" id="voiceChips"></div>
         <button class="btn btn-ghost" id="ttsBtn" style="margin-top:8px;padding:7px 11px;font-size:12px">🔊 성우 목소리 미리듣기</button>
+        <div class="status" id="voiceInfo" style="margin-top:4px"></div>
 
         <label class="cut-label" style="margin-top:10px">배경음악</label>
         <div class="chips" id="bgmChips"></div>
@@ -280,8 +281,9 @@
       <section class="card">
         <div class="card-title">
           <span>4. 컷별 자막 &amp; 성우 나레이션</span>
-          <span class="card-sub">한 줄 12~15자 · 말하듯이</span>
+          <span class="card-sub">한 줄 12~14자 · 문장 안 끊기게</span>
         </div>
+        <p class="hint" id="kindHint" style="margin:-2px 0 9px"></p>
         <div id="cutsWrap"></div>
       </section>
 
@@ -298,10 +300,11 @@
       <section class="card" id="renderCard">
         <div class="card-title">
           <span>6. 🎬 이 화면에서 바로 영상 만들기</span>
-          <span class="card-sub">720×1280 · 30fps</span>
+          <span class="card-sub">720×1280 · 30fps · 20초</span>
         </div>
         <p class="hint" style="margin-top:0">
           아래 버튼을 누르면 브라우저 안에서 사진 줌인 · 자막 · 공정위 배지 · 배경음악을 9:16 영상으로 그려서 바로 녹화해요.
+          영상은 <b>딱 20초</b>로 만들어지고, 고른 사진은 20초 동안 <b>똑같은 간격</b>으로 넘어가요(6장이면 한 장당 3.3초).
           다 되면 미리보기와 <b>영상 저장하기</b> 버튼이 나와요.
         </p>
         <div class="stage-wrap">
@@ -446,6 +449,7 @@
     disclosure: "sponsored",
     subStyle: "safe_yellow",
     clipMemo: "",
+    kind: "place",
     pvIdx: 0
   };
 
@@ -502,49 +506,282 @@
     } catch(e){}
   }
 
-  /* ── 대본 생성 (Flask app.py 의 build_cuts 를 그대로 옮김) ────────── */
+  /* ── 대본 생성: 문장을 통째로 골라 자막을 만든다 (글자 수로 자르지 않음) ── */
+  var KIND_PLACE = /(맛집|식당|카페|짬뽕|국밥|방문|주차|매장|메뉴|웨이팅|포장|외식|분식|고기집|베이커리|디저트|술집|브런치|맛있|먹으러|한\s?끼)/;
+  var KIND_PRODUCT = /(내돈내산|제품|사용|써\s?보|후기|리뷰|육아템|과즙망|치약|기저귀|유모차|젖병|턱받이|크림|바디워시|체온계|청소기|전집|사이즈|성분|소재|구매|설치|아기|아이)/;
+  var CONN_END = /(해서|하니|해도|하고|하며|하던|하니까|하면서|하지만|어서|아서|으니|지만|는데|니까|면서|려고|다가|거나|든지|도록|길래|더니|었고|았고|겠고|나서|주고|두고)$/;
+  var NOUN_LIKE = /(광고|사고|최고|보고|신고|참고|노래|생각|기억|사용|장난|농담|공고|예고)$/;
+
+  function detectKind(title, paras){
+    var tt = String(title || "");
+    var head = tt + " " + (paras || []).slice(0, 6).join(" ");
+    var tPlace = (tt.match(KIND_PLACE) || []).length;
+    var aPlace = (head.match(KIND_PLACE) || []).length;
+    var prod = (head.match(KIND_PRODUCT) || []).length;
+    if (tPlace > 0) return "place";
+    if (prod >= 2) return "product";
+    if (aPlace >= 2) return "place";
+    if (prod >= 1) return "product";
+    return "general";
+  }
+
+  function cleanLine(s){
+    var t = String(s == null ? "" : s);
+    t = t.replace(/\u0001/g, "");
+    t = t.replace(/!\[[^\]]*\]\([^)]*\)/g, " ");
+    t = t.replace(/\[([^\]]*)\]\(([^)]*)\)/g, "$1");
+    t = t.replace(/https?:\/\/\S+/g, " ");
+    t = t.replace(/[*_`>#~]+/g, " ");
+    t = t.replace(/[✔✓☑•·※▲△☆★]/g, " ");
+    t = t.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{2190}-\u{21FF}]/gu, " ");
+    t = t.replace(/\u200b/g, " ");
+    t = t.replace(/\s+/g, " ").trim();
+    t = t.replace(/^[-–—]\s*/, "");
+    return t;
+  }
+
+  function isAdLine(t){
+    return /(쿠팡|파트너스|쇼핑\s?커넥트|수수료|제휴|공정위|제공받|naver\.me|구매\s?링크|제품\s?링크|아래는 내가 산|이 포스팅은)/.test(t);
+  }
+
+  function splitSentences(p){
+    var t = cleanLine(p);
+    if (!t) return [];
+    return t.replace(/([.!?])\s*/g, "$1\n").split("\n")
+      .map(function(x){ return x.trim(); })
+      .filter(function(x){ return x.length > 0; });
+  }
+
+  function splitClauses(s){
+    var words = String(s || "").split(/\s+/).filter(Boolean);
+    if (words.length < 2) return [String(s || "").trim()].filter(Boolean);
+    var out = [], cur = [];
+    words.forEach(function(w, i){
+      cur.push(w);
+      var bare = w.replace(/[^\w가-힣]/g, "");
+      var boundary = /[,;]$/.test(w)
+        || CONN_END.test(w)
+        || (/[고서면며러]$/.test(bare) && bare.length >= 3 && !NOUN_LIKE.test(bare));
+      if (boundary && i < words.length - 1){
+        out.push(cur.join(" "));
+        cur = [];
+      }
+    });
+    if (cur.length) out.push(cur.join(" "));
+    return out.filter(function(x){ return x.trim().length > 0; });
+  }
+
+  /* 어절은 절대 쪼개지 않고, 14자 이내 1~2줄로만 나눈다 */
+  function toLines(text){
+    var t = cleanLine(text).replace(/\s+/g, " ").trim();
+    t = t.replace(/^[,.\s]+/, "").replace(/[,;]+$/, "").trim();
+    if (!t) return null;
+    var words = t.split(" ");
+    if (words.length === 1) return t.length <= 14 ? [t] : null;
+    if (t.length > 28) return null;
+    if (t.length <= 14) return [t];
+    var best = null;
+    for (var i = 1; i < words.length; i++){
+      var a = words.slice(0, i).join(" "), b = words.slice(i).join(" ");
+      if (a.length > 14 || b.length > 14) continue;
+      var sc = 0;
+      if (/[,]$/.test(a)) sc += 3;
+      if (/(하고|하니|해서|하니까|하면서|하지만|어서|아서|으니|지만|는데|니까|면서|려고|다가|거나|든지|도록|길래|더니|나서|주고|두고|고|서|면|며|러|게)$/.test(a)) sc += 2;
+      sc -= Math.abs(a.length - b.length) * 0.15;
+      sc += Math.min(a.length, b.length) * 0.02;
+      if (!best || sc > best.sc) best = {a: a, b: b, sc: sc};
+    }
+    return best ? [best.a, best.b] : null;
+  }
+
+  function fitOne(text, max){
+    var words = cleanLine(text).split(" ").filter(Boolean);
+    var out = "";
+    words.forEach(function(w){
+      var test = out ? out + " " + w : w;
+      if (test.length <= max) out = test;
+    });
+    if (out) return out;
+    return (words[0] && words[0].length <= max) ? words[0] : null;
+  }
+
+  function keyTokens(title){
+    var t = cleanLine(String(title || "").replace(/\[[^\]]*\]/g, " "));
+    var stop = /^(내돈내산|협찬|광고|후기|리뷰|솔직|직접|사용|체험|추천|신상|오늘|부산|일상|기록|제품|구매|링크|정리)$/;
+    var out = [];
+    t.split(/[\s,·|/+]+/).forEach(function(w){
+      w = w.replace(/[^0-9A-Za-z가-힣]/g, "");
+      if (w.length < 2 || w.length > 12) return;
+      if (stop.test(w)) return;
+      if (/(다|요|죠|니|고|서|면|게|지|며|러)$/.test(w) && w.length <= 3) return;
+      if (out.indexOf(w) < 0) out.push(w);
+    });
+    return out.slice(0, 6);
+  }
+
+  function displayName(title, kind){
+    var t = cleanLine(String(title || "").replace(/\[[^\]]*\]/g, " "));
+    var first = t.split(/[,·|/]/)[0] || t;
+    var words = first.split(" ").filter(Boolean);
+    var out = [];
+    if (kind === "place"){
+      for (var i = 0; i < words.length && i < 2; i++){
+        out.push(words[i]);
+        if (/(맛집|후기|리뷰|솔직|추천|방문)$/.test(words[i])) break;
+      }
+    } else {
+      for (var j = 0; j < words.length && j < 4; j++){
+        out.push(words[j]);
+        if (/[.!?]$/.test(words[j])) break;
+      }
+    }
+    return fitOne(out.join(" "), kind === "place" ? 13 : 14) || "";
+  }
+
   function guessPlace(title){
-    var clean = String(title || "").replace(/\[[^\]]*\]/g, "").trim();
-    if (!clean) return "여기";
-    var first = clean.split(/\s+/)[0];
-    return first || "여기";
+    return displayName(title, detectKind(title, [])) || "여기";
+  }
+
+  function buildCandidates(paras){
+    var out = [];
+    (paras || []).forEach(function(p, pi){
+      var emph = String(p).charAt(0) === "\u0001";
+      splitSentences(p).forEach(function(s){
+        if (s.length < 6 || s.length > 80) return;
+        if (isAdLine(s)) return;
+        out.push({text: s, full: s, pi: pi, part: false, emph: emph});
+        splitClauses(s).forEach(function(c){
+          if (c === s) return;
+          if (c.length >= 8) out.push({text: c, full: s, pi: pi, part: true, emph: emph});
+        });
+      });
+    });
+    return out;
+  }
+
+  function scoreCand(c, keys){
+    var t = c.text, sc = 0;
+    if (c.emph) sc += 2.5;
+    if (/[.!?]$/.test(t)) sc += 2;
+    if (/(요|다|죠|네|까|습니다|했다|된다|였다|이었다|줬다|났다|줘요|해요|어요|아요)[.!?]?$/.test(t)) sc += 1.5;
+    if (c.part) sc -= 0.9;
+    keys.forEach(function(k){ if (t.indexOf(k) > -1) sc += 2.2; });
+    if (/혼자|편해|편했|좋|쉬|잘|덜|뚝딱|빠르|깔끔|가성비|추천|실사용|없|줄|만족|쏙쏙|신기/.test(t)) sc += 1.2;
+    var L = t.length;
+    if (L >= 10 && L <= 24) sc += 1.2;
+    else if (L < 10) sc -= 1.4;
+    if (/요즘|요새|많이 찾는|많잖아|하실 때가|잘 부탁|안녕하세요|블로그를 시작|오늘도|이번 포스팅/.test(t)) sc -= 3;
+    return sc;
+  }
+
+  function pickKw(text, kind, keys){
+    var t = cleanLine(text);
+    if (!t) return "";
+    var tokens = t.split(/\s+/).map(function(w){ return w.replace(/[,\.!?~"'()\[\]]/g, ""); }).filter(Boolean);
+    var prefs = kind === "place"
+      ? ["맛집", "가성비", "주차", "유모차", "아기의자", "웨이팅", "포장", "추천"]
+      : ["과즙망", "실사용", "혼자", "편해", "가성비", "추천", "세척", "육아템", "아기"];
+    var i, j;
+    for (i = 0; i < prefs.length; i++){
+      for (j = 0; j < tokens.length; j++){
+        if (tokens[j].indexOf(prefs[i]) === 0 && tokens[j].length <= prefs[i].length + 2) return prefs[i];
+      }
+    }
+    for (i = 0; i < keys.length; i++){
+      for (j = 0; j < tokens.length; j++){
+        if (tokens[j].indexOf(keys[i]) === 0) return keys[i];
+      }
+    }
+    var best = "";
+    tokens.forEach(function(w){
+      if (w.length < 2 || w.length > 10) return;
+      if (/^(그리고|그런데|정말|너무|진짜|제가|저는|이건|이게|그게|그건|그냥|조금|하나|처음|지금)$/.test(w)) return;
+      if (/(요|다|죠|네|까|니다|해서|하고|하면|해서요)$/.test(w)) return;
+      if (w.length > best.length) best = w;
+    });
+    return best;
+  }
+
+  function buildHook(title, name){
+    var t = cleanLine(String(title || "").replace(/\[[^\]]*\]/g, " ")).replace(/[!?]+$/, "");
+    var clauses = splitClauses(t);
+    var best = null;
+    clauses.forEach(function(c){
+      var lines = toLines(c);
+      if (!lines) return;
+      var sc = 10 - Math.abs(c.length - 14) * 0.1;
+      if (lines.length === 2) sc += 1.2;
+      if (/혼자|편해|추천|가성비|실사용|첫|완전|진짜|꿀|만족|쏙쏙/.test(c)) sc += 1.5;
+      if (!best || sc > best.sc) best = {sub: lines.join("\n"), text: c, sc: sc};
+    });
+    if (best) return best;
+    var nl = toLines(name);
+    if (nl) return {sub: nl.join("\n"), text: name};
+    return {sub: "직접 써 본\n솔직 후기!", text: "직접 써 본 솔직 후기!"};
   }
 
   function buildCuts(title, paras, tone){
-    var cleanTitle = String(title || "").replace(/\[[^\]]*\]/g, "").trim();
-    var placeGuess = guessPlace(title);
-    var shortHook = cleanTitle.length > 18 ? cleanTitle.slice(0, 16).trim() : (cleanTitle || "오늘 다녀온 찐후기");
+    var kind = detectKind(title, paras);
+    var keys = keyTokens(title);
+    var name = displayName(title, kind);
+    var hook = buildHook(title, name);
 
-    var body = (paras || []).filter(function(p){ return p.indexOf("#") !== 0 && p.length >= 12; });
-    var p1 = body.length > 1 ? body[1] : (body.length ? body[0] : "직접 다녀와 보니 분위기가 정말 좋더라고요.");
-    var p2 = body.length > 3 ? body[Math.floor(body.length / 2)] : "사진만 봐도 퀄리티가 딱 느껴지죠.";
+    var scored = buildCandidates(paras).map(function(c){
+      c.score = scoreCand(c, keys);
+      return c;
+    }).filter(function(c){ return !!toLines(c.text); });
+    scored.sort(function(a, b){ return b.score - a.score; });
 
-    function trimSub(s){
-      s = String(s || "").replace(/[☺️✨️ㅎㅋ~]+/g, "").trim();
-      if (s.length <= 15) return s;
-      var cut = s.lastIndexOf(" ", 14);
-      if (cut < 6) cut = 14;
-      return s.slice(0, cut).trim() + "\n" + s.slice(cut).trim().slice(0, 13);
+    var used = {};
+    if (hook.text) used[hook.text] = 1;
+    var picks = [];
+    scored.forEach(function(c){
+      if (picks.length >= 2 || used[c.text]) return;
+      if (picks.some(function(p){ return p.full === c.full; })) return;
+      picks.push(c);
+      used[c.text] = 1;
+    });
+    while (picks.length < 2){
+      var fb = picks.length === 0 ? "직접 써 보고 느낀 점이에요." : "사진만 봐도 느낌이 와요.";
+      picks.push({text: fb, full: fb, pi: 90 + picks.length, part: false, score: 0});
+    }
+    picks.sort(function(a, b){ return (a.pi - b.pi) || 0; });
+
+    var nm = name || (kind === "place" ? "여기" : "이 제품");
+    function narrate(i){
+      if (i === 0){
+        if (kind === "place"){
+          if (tone === "tips") return nm + " 가기 전에 핵심만 딱 정리해 드릴게요.";
+          if (tone === "mom") return "아이랑 같이 가기 좋은 " + nm + ", 직접 다녀와 봤어요.";
+          return nm + ", 제가 직접 다녀와 봤거든요.";
+        }
+        if (kind === "product"){
+          if (tone === "tips") return nm + ", 직접 사용해 보면서 느낀 핵심만 정리해 드릴게요.";
+          if (tone === "mom") return nm + ", 우리 아기랑 직접 사용해 봤어요.";
+          return nm + ", 제가 직접 사용해 봤거든요.";
+        }
+        return nm + ", 제가 직접 해 보고 하나씩 정리해 봤어요.";
+      }
+      if (i === 3){
+        if (kind === "place") return "가족 외식이나 나들이 코스로 딱이에요. 가보세요!";
+        if (kind === "product") return "직접 사용해 보니 만족스러웠어요. 육아템으로 딱이에요!";
+        return "저장해 두고 천천히 참고해 보세요!";
+      }
+      var p = picks[i - 1] || {};
+      return p.full || p.text || "";
     }
 
-    var c1nar, c4nar;
-    if (tone === "tips"){
-      c1nar = placeGuess + " 가기 전에 핵심만 20초로 딱 정리해 드릴게요.";
-      c4nar = "저장해 두고 필요할 때 바로 꺼내 보세요!";
-    } else if (tone === "mom"){
-      c1nar = "아이랑 같이 가기 좋은 " + placeGuess + ", 직접 다녀와 봤어요.";
-      c4nar = "주말에 아이랑 나들이 코스로 딱이니까 꼭 들러 보세요!";
-    } else {
-      c1nar = "요즘 많이 찾는 " + placeGuess + ", 제가 직접 다녀와 봤거든요.";
-      c4nar = "전체 후기랑 상세 정보는 블로그에 정리해 뒀으니 참고해 보세요!";
-    }
+    var closeLine1 = fitOne(nm, 14);
+    var closeLine2 = kind === "place" ? "가보세요!" : (kind === "product" ? (tone === "mom" ? "육아템으로 딱!" : "추천해요!") : "저장해 두세요!");
 
-    return [
-      {label: "1. 첫 2초 훅", sub: trimSub(shortHook), kw: placeGuess, nar: c1nar},
-      {label: "2. 핵심 포인트", sub: trimSub(p1.slice(0, 28)), kw: p1.slice(0, 6).trim(), nar: p1.slice(0, 55).trim()},
-      {label: "3. 실사용 느낌", sub: trimSub(p2.slice(0, 28)), kw: p2.slice(0, 6).trim(), nar: p2.slice(0, 55).trim()},
-      {label: "4. 마무리 추천", sub: placeGuess.slice(0, 10) + "\n저장하고 가보세요!", kw: "저장하고", nar: c4nar}
+    var cuts = [
+      {label: "1. 첫 2초 훅", sub: hook.sub, kw: pickKw(hook.sub, kind, keys), nar: narrate(0)},
+      {label: "2. 핵심 포인트", sub: toLines(picks[0].text).join("\n"), kw: pickKw(picks[0].text, kind, keys), nar: narrate(1)},
+      {label: "3. 실사용 느낌", sub: toLines(picks[1].text).join("\n"), kw: pickKw(picks[1].text, kind, keys), nar: narrate(2)},
+      {label: "4. 마무리 추천", sub: (closeLine1 ? closeLine1 + "\n" : "") + closeLine2, kw: pickKw((closeLine1 || "") + " " + closeLine2, kind, keys), nar: narrate(3)}
     ];
+    cuts.kind = kind;
+    return cuts;
   }
 
   function pickEven(n, want){
@@ -597,7 +834,8 @@
       if (clean.charAt(0) === "#"){
         (clean.match(/#[^\s#]+/g) || []).forEach(function(t){ tags.push(t); });
       } else {
-        paras.push(clean);
+        var strong = !!(el.querySelector && el.querySelector("strong,b"));
+        paras.push((strong ? "\u0001" : "") + clean);
       }
     });
     if (!paras.length){
@@ -625,6 +863,7 @@
       if (s.indexOf("![") === 0 || s.indexOf("[![") === 0) return;
       if (s === "​" || s === "**​**") return;
       if (/^©\s*NAVER/i.test(s)) return;
+      var strong = s.indexOf("**") > -1 && !/^\*\*[\s\u200b]*\*\*$/.test(s);
       var bare = s.replace(/\*\*/g, "").trim();
       if (!bare) return;
       bare = bare.replace(/[\uFE0F\u200D]/g, "");
@@ -636,7 +875,7 @@
         (bare.match(/#[^\s#]+/g) || []).forEach(function(t){ tags.push(t); });
         return;
       }
-      if (bare.length >= 2) paras.push(bare);
+      if (bare.length >= 2) paras.push((strong ? "\u0001" : "") + bare);
     });
     return {title: title, images: images, paras: paras, tags: tags};
   }
@@ -707,6 +946,7 @@
     state.images = parsed.images || [];
     state.selected = pickEven(state.images.length, 6);
     state.cuts = buildCuts(state.title, parsed.paras || [], state.tone);
+    state.kind = state.cuts.kind || "general";
     var tags = parsed.tags || [];
     state.hashtags = tags.length ? tags.slice(0, 7).join(" ") : "#내돈내산 #솔직후기 #네이버클립 #인스타릴스";
     state.pvIdx = 0;
@@ -747,6 +987,13 @@
 
   function renderCuts(){
     var wrap = $("cutsWrap");
+    var kindEl = $("kindHint");
+    if (kindEl){
+      var kd = state.kind || "general";
+      kindEl.textContent = kd === "place"
+        ? "🎯 맛집·장소 글로 인식했어요 → 나레이션은 ‘다녀와 봤어요’ 톤"
+        : (kd === "product" ? "🎯 제품·리뷰 글로 인식했어요 → 나레이션은 ‘사용해 봤어요’ 톤" : "🎯 일반 글로 인식했어요 → 담백한 톤");
+    }
     wrap.innerHTML = state.cuts.map(function(c, i){
       return '<div class="cut-item">' +
                '<div class="cut-head"><span>' + esc(c.label) + '</span><span>노란 강조: ' + esc(c.kw || "-") + "</span></div>" +
@@ -882,6 +1129,7 @@
     updateCaption();
     renderPreview();
     renderSummary();
+    updateVoiceInfo();
     saveDraft();
   }
 
@@ -891,8 +1139,12 @@
   document.addEventListener("click", function(e){
     var chip = e.target.closest("[data-k]");
     if (chip){
-      state[chip.getAttribute("data-k")] = chip.getAttribute("data-v");
+      var ck = chip.getAttribute("data-k"), cv = chip.getAttribute("data-v");
+      state[ck] = cv;
       renderAll();
+      // 성우 칩을 바꾸면 그 버전 목소리로 한 번 자동 미리듣기
+      if (ck === "voice" && cv !== "none") previewVoice(true);
+      if (ck === "voice" && cv === "none") toast("성우 없음 — 자막과 배경음악만 들어가요");
       return;
     }
     var ph = e.target.closest("[data-idx]");
@@ -984,7 +1236,7 @@
      영상 렌더러 — canvas 720×1280 · 30fps → MediaRecorder
      ══════════════════════════════════════════════════════════════════ */
   var VID = {
-    W: 720, H: 1280, FPS: 30, CUT_SEC: 3.6, XFADE: 0.5,
+    W: 720, H: 1280, FPS: 30, TOTAL_SEC: 20, XFADE: 0.36,
     FONT: 'Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif',
     running: false, url: null, mime: ""
   };
@@ -1398,7 +1650,7 @@
     dl.textContent = "📥 영상 저장하기 (" + ext.toUpperCase() + ")";
 
     var mb = (blob.size / 1048576).toFixed(1);
-    document.getElementById("fileInfo").textContent = "✅ 완성 · " + ext.toUpperCase() + " · " + mb + "MB · 720×1280 · 30fps";
+    document.getElementById("fileInfo").textContent = "✅ 완성 · " + ext.toUpperCase() + " · " + mb + "MB · 720×1280 · 30fps · 20.0초";
     document.getElementById("resultBox").hidden = false;
     setProgress(100);
     document.getElementById("progTxt").textContent = "✅ 영상이 완성됐어요. 아래에서 재생해 보고 저장하세요.";
@@ -1427,9 +1679,10 @@
     var cuts = state.cuts.slice();
     if (!cuts.length) cuts = [{label: "", sub: "", kw: "", nar: ""}];
     var disc = currentDisc();
-    var total = cuts.length * VID.CUT_SEC - (cuts.length - 1) * VID.XFADE;
+    var total = VID.TOTAL_SEC;
+    var cutLen = total / cuts.length;
 
-    var urls = state.selected.map(function(i){ return state.images[i]; }).filter(Boolean).slice(0, 12);
+    var urls = state.selected.map(function(i){ return state.images[i]; }).filter(Boolean).slice(0, 24);
     progTxt.textContent = urls.length ? "사진 준비 중… 0/" + urls.length : "사진 없이 자막 위주로 만들게요";
 
     var okCount = 0;
@@ -1451,12 +1704,10 @@
     var loads = Promise.all(workers).then(function(){ return loaded; });
 
     loads.then(function(loaded){
-      var got = loaded.filter(Boolean);
-      var photos = cuts.map(function(){ return []; });
-      got.forEach(function(img, idx){ photos[idx % cuts.length].push(img); });
+      var gallery = loaded.filter(Boolean);
 
-      progTxt.textContent = got.length
-        ? "녹화 시작 · 사진 " + got.length + "장 · " + total.toFixed(1) + "초"
+      progTxt.textContent = gallery.length
+        ? "녹화 시작 · 사진 " + gallery.length + "장 · 1장당 " + (total / gallery.length).toFixed(1) + "초 · 총 " + total.toFixed(1) + "초"
         : "사진을 못 불러와 자막·배경 위주로 녹화해요";
 
       /* 오디오 */
@@ -1526,43 +1777,35 @@
         if (ac && ac.close) { try { ac.close(); } catch(e){} }
       };
 
-      /* 프레임 그리기 */
+      /* 프레임 그리기: 자막은 4컷(5초씩), 사진은 20초에 균등 배분 */
       function drawFrame(t){
-        var step = VID.CUT_SEC - VID.XFADE;
-        var idx = Math.max(0, Math.min(cuts.length - 1, Math.floor(t / step)));
-        var lt = t - idx * step;
+        var idx = Math.max(0, Math.min(cuts.length - 1, Math.floor(t / cutLen)));
+        var lt = t - idx * cutLen;
         var cut = cuts[idx] || {};
 
         drawBackdrop(stageCtx);
-
-        var group = photos[idx] || [];
-        if (idx > 0 && lt < VID.XFADE && (photos[idx - 1] || []).length){
-          var p = lt / VID.XFADE;
-          drawScenePhoto(idx - 1, VID.CUT_SEC - 0.01, 1 - p);
-          drawScenePhoto(idx, lt, p);
-        } else {
-          drawScenePhoto(idx, lt, 1);
-        }
-
+        drawGallery(t);
         drawVignette(stageCtx);
         drawWatermark(stageCtx);
         drawBadge(stageCtx, disc.badge);
         drawSubtitle(stageCtx, cut.sub, cut.kw, state.subStyle, Math.min(1, lt / 0.32));
       }
 
-      function drawScenePhoto(i, lt, alpha){
-        var group = photos[i] || [];
-        if (!group.length) return;
-        var k = group.length;
-        var seg = VID.CUT_SEC / k;
-        var pi = Math.max(0, Math.min(k - 1, Math.floor(lt / seg)));
-        var pp = Math.max(0, Math.min(1, (lt - pi * seg) / seg));
-        var d1 = pi % 2 === 0 ? 1 : -1;
-        var d2 = pi % 3 === 0 ? 1 : -1;
-        if (pi > 0 && (lt - pi * seg) < 0.24){
-          drawPhoto(stageCtx, group[pi - 1], 1, d1, d2, alpha * (1 - (lt - pi * seg) / 0.24));
+      function drawGallery(t){
+        var n = gallery.length;
+        if (!n) return;
+        var slot = total / n;
+        var i = Math.max(0, Math.min(n - 1, Math.floor(t / slot)));
+        var lt = t - i * slot;
+        var p = Math.max(0, Math.min(1, lt / slot));
+        var dx = i % 2 === 0 ? 1 : -1;
+        var dy = i % 3 === 0 ? 1 : -1;
+        if (i > 0 && lt < VID.XFADE){
+          drawPhoto(stageCtx, gallery[i - 1], 1, dx, dy, 1);
+          drawPhoto(stageCtx, gallery[i], p, dx, dy, lt / VID.XFADE);
+        } else {
+          drawPhoto(stageCtx, gallery[i], p, dx, dy, 1);
         }
-        drawPhoto(stageCtx, group[pi], pp, d1, d2, alpha);
       }
 
       drawFrame(0);
@@ -1576,7 +1819,7 @@
           setProgress(97);
           progTxt.textContent = "영상 마무리 중…";
           btn.textContent = "영상 마무리 중…";
-          setTimeout(function(){ try { rec.stop(); } catch(e){} }, 320);
+          setTimeout(function(){ try { rec.stop(); } catch(e){} }, 250);
           // 안전장치: stop 후 5초 안에 마무리되지 않으면 모인 데이터로 마무리
           setTimeout(function(){
             if (finished) return;
@@ -1603,8 +1846,59 @@
     });
   }
 
-  /* ── 성우 미리듣기 (파일에는 안 들어감) ─────────────────────────── */
-  function previewVoice(){
+  /* ── 성우 미리듣기 (파일에는 안 들어감) ─────────────────────────────
+     sunhi_bright / sunhi_calm / injoon_calm 마다 음성·피치·속도를 다르게
+     잡아서, 버전을 바꾸면 바로 귀에 차이가 나게 한다. */
+  var VOICE_PROFILES = {
+    sunhi_bright: {pitch: 1.22, rate: 1.08, want: "female"},
+    sunhi_calm: {pitch: 0.96, rate: 0.90, want: "female"},
+    injoon_calm: {pitch: 0.70, rate: 1.00, want: "male"}
+  };
+  var MALE_VOICE = /(남성|male|injoon|injun|인준|민수|현우|준호)/i;
+  var FEMALE_VOICE = /(여성|female|yuna|sunhi|heami|seoyeon|지현|유나|서연|희진|수진)/i;
+
+  function koVoiceList(){
+    if (!("speechSynthesis" in window)) return [];
+    var all = [];
+    try { all = window.speechSynthesis.getVoices() || []; } catch(e){ all = []; }
+    var ko = all.filter(function(v){ return /^ko([-_]|$)/i.test(v.lang || ""); });
+    return ko.length ? ko : all;
+  }
+
+  function pickVoice(want){
+    var best = null, bestScore = -1;
+    koVoiceList().forEach(function(v){
+      var nm = (v.name || "") + " " + (v.voiceURI || "");
+      var sc = 0;
+      if (want === "male"){
+        if (MALE_VOICE.test(nm)) sc += 8;
+        if (FEMALE_VOICE.test(nm)) sc -= 8;
+      } else {
+        if (FEMALE_VOICE.test(nm)) sc += 8;
+        if (MALE_VOICE.test(nm)) sc -= 8;
+      }
+      if (/^ko/i.test(v.lang || "")) sc += 3;
+      if (/google/i.test(nm)) sc += 2;
+      if (/natural|neural|프리미엄/i.test(nm)) sc += 1;
+      if (v.localService) sc += 0.5;
+      if (sc > bestScore){ bestScore = sc; best = v; }
+    });
+    return best;
+  }
+
+  function updateVoiceInfo(){
+    var el = $("voiceInfo");
+    if (!el) return;
+    if (state.voice === "none"){
+      el.textContent = "🔈 성우 없음 — 자막과 배경음악만 들어가요.";
+      return;
+    }
+    var prof = VOICE_PROFILES[state.voice] || VOICE_PROFILES.sunhi_bright;
+    var v = pickVoice(prof.want);
+    el.textContent = "🔈 " + (v ? v.name : "한국어 음성 찾는 중") + " · 피치 " + prof.pitch + " · 속도 " + prof.rate;
+  }
+
+  function previewVoice(auto){
     if (!("speechSynthesis" in window)){
       toast("이 브라우저는 목소리 미리듣기를 지원하지 않아요");
       return;
@@ -1613,21 +1907,26 @@
       toast("지금은 ‘성우 없음’으로 설정돼 있어요");
       return;
     }
-    var text = (state.cuts[0] && state.cuts[0].nar) || state.title || "";
-    if (!text) return;
-    var map = {
-      sunhi_bright: {rate: 1.05, pitch: 1.2},
-      sunhi_calm: {rate: 0.98, pitch: 1.0},
-      injoon_calm: {rate: 1.0, pitch: 0.8}
-    };
-    var v = map[state.voice] || map.sunhi_bright;
+    var prof = VOICE_PROFILES[state.voice] || VOICE_PROFILES.sunhi_bright;
+    var v = pickVoice(prof.want);
+    var cutNar = (state.cuts[0] && state.cuts[0].nar) ? state.cuts[0].nar : "";
+    var text = cutNar || "제가 직접 사용해 봤거든요. 아기 혼자 잡고 먹어서 편했어요.";
     var u = new SpeechSynthesisUtterance(text);
-    u.lang = "ko-KR";
-    u.rate = v.rate;
-    u.pitch = v.pitch;
+    u.lang = (v && v.lang) ? v.lang : "ko-KR";
+    if (v) u.voice = v;
+    u.pitch = prof.pitch;
+    u.rate = prof.rate;
+    u.volume = 1;
     try { window.speechSynthesis.cancel(); } catch(e){}
-    window.speechSynthesis.speak(u);
-    toast("미리듣기 재생 중 · 영상 파일에는 안 들어가요");
+    setTimeout(function(){
+      try { window.speechSynthesis.speak(u); } catch(e){}
+    }, 90);
+    updateVoiceInfo();
+    toast((auto ? "성우 바뀜 · " : "미리듣기 · ") + (v ? v.name : "기본 음성") + " · 피치 " + prof.pitch + " · 속도 " + prof.rate);
+  }
+
+  if ("speechSynthesis" in window && window.speechSynthesis.addEventListener){
+    window.speechSynthesis.addEventListener("voiceschanged", updateVoiceInfo);
   }
 
   document.getElementById("renderBtn").addEventListener("click", function(){
@@ -1639,7 +1938,7 @@
     startVideoRender();
   });
 
-  document.getElementById("ttsBtn").addEventListener("click", previewVoice);
+  document.getElementById("ttsBtn").addEventListener("click", function(){ previewVoice(false); });
 
   document.getElementById("photoFiles").addEventListener("change", function(e){
     var files = Array.prototype.slice.call(e.target.files || []);
