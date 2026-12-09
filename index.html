@@ -2221,15 +2221,23 @@
         }
       } catch(e){ ac = null; dest = null; }
 
-      /* 캔버스 → 스트림 */
-      var stream;
+      /* 캔버스 → 스트림: 0fps 로 만들어 두고 그린 프레임만 직접 밀어 넣으면
+         느린 기기에서도 프레임이 겹치거나 빠지지 않는다. requestFrame 이 없으면 30fps 자동 캡처로 돌아간다. */
+      var stream = null, vtrack = null;
       try {
-        stream = stageCanvas.captureStream(VID.FPS);
+        stream = stageCanvas.captureStream(0);
+        vtrack = stream.getVideoTracks()[0] || null;
+        if (!vtrack || !vtrack.requestFrame) throw new Error("requestFrame 없음");
       } catch(e){
+        stream = null; vtrack = null;
+        try { stream = stageCanvas.captureStream(VID.FPS); } catch(e2){ stream = null; }
+      }
+      if (!stream){
         progTxt.textContent = "캔버스를 녹화할 수 없어요 (사진 출처의 CORS 문제). 사진을 폰 사진으로 바꿔 다시 시도해 주세요.";
         resetRenderUI();
         return;
       }
+      function pushFrame(){ if (vtrack){ try { vtrack.requestFrame(); } catch(e){} } }
 
       var tracks = stream.getVideoTracks().slice();
       if (dest) tracks = tracks.concat(dest.stream.getAudioTracks());
@@ -2314,8 +2322,10 @@
       }
 
       drawFrame(0);
+      pushFrame();
       var t0 = performance.now();
       var stopped = false;
+      var lastDraw = 0;
       /* 500ms 타임슬라이스로 청크를 꾸준히 받아 두면 모바일에서도 앞부분만 남지 않는다 */
       rec.start(500);
       var timer = setInterval(tick, 1000 / VID.FPS);
@@ -2336,11 +2346,13 @@
 
       function tick(){
         if (stopped) return;
-        var t = (performance.now() - t0) / 1000;
+        var now = performance.now();
+        var t = (now - t0) / 1000;
         if (t >= total){
           stopped = true;
           VID.lastSec = Math.min(t, total + 1.5);
           drawFrame(total - 0.001);
+          pushFrame();
           setProgress(97);
           progTxt.textContent = "영상 마무리 중… (" + total.toFixed(1) + "초 채웠어요)";
           btn.textContent = "영상 마무리 중…";
@@ -2364,7 +2376,10 @@
           }, 6000);
           return;
         }
+        if (now - lastDraw < 1000 / VID.FPS - 3) return;   /* 같은 프레임을 두 번 그리지 않는다 */
+        lastDraw = now;
         drawFrame(t);
+        pushFrame();
         var pct = Math.min(99, Math.round(100 * t / total));
         setProgress(15 + Math.round(80 * t / total));
         btn.textContent = "🎬 영상 만드는 중… " + pct + "%";
