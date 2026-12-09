@@ -1326,13 +1326,22 @@
     else upbeatBgm(ac, master, noise, seconds, t0);
   }
 
-  function pickMime(){
-    var list = [
+  function pickMime(hasAudio){
+    var list = hasAudio ? [
+      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+      "video/mp4;codecs=avc1,mp4a.40.2",
       "video/mp4;codecs=avc1.42E01E",
       "video/mp4;codecs=avc1",
       "video/mp4",
       "video/webm;codecs=vp9,opus",
       "video/webm;codecs=vp8,opus",
+      "video/webm"
+    ] : [
+      "video/mp4;codecs=avc1.42E01E",
+      "video/mp4;codecs=avc1",
+      "video/mp4",
+      "video/webm;codecs=vp9",
+      "video/webm;codecs=vp8",
       "video/webm"
     ];
     for (var i = 0; i < list.length; i++){
@@ -1476,7 +1485,7 @@
       if (dest) tracks = tracks.concat(dest.stream.getAudioTracks());
       var mix = new MediaStream(tracks);
 
-      VID.mime = pickMime();
+      VID.mime = pickMime(!!dest);
       var opts = { videoBitsPerSecond: 4500000 };
       if (VID.mime) opts.mimeType = VID.mime;
       if (dest) opts.audioBitsPerSecond = 128000;
