@@ -303,16 +303,16 @@
       <section class="card" id="renderCard">
         <div class="card-title">
           <span>6. 🎬 이 화면에서 바로 영상 만들기</span>
-          <span class="card-sub">720×1280 · 30fps · 20초</span>
+          <span class="card-sub">1080×1920 · 30fps · 15~18초</span>
         </div>
         <p class="hint" style="margin-top:0">
-          아래 버튼을 누르면 브라우저 안에서 사진 줌인 · 자막 · 공정위 배지 · 배경음악을 9:16 영상으로 그려서 바로 녹화해요.
-          영상은 <b>딱 20초</b>로 만들어지고, 고른 사진은 20초 동안 <b>똑같은 간격</b>으로 넘어가요(6장이면 한 장당 3.3초).
+          아래 버튼을 누르면 브라우저 안에서 사진 줌인 · 자막 · 공정위 배지 · 배경음악을 9:16 Full HD 영상으로 그려서 바로 녹화해요.
+          영상은 사진 장수에 맞춰 <b>15~18초</b>로 만들어지고(기본 6장이면 한 장당 2.75초 · 총 16.5초), 고른 사진은 전체 길이 동안 <b>똑같은 간격</b>으로 넘어가요.
           다 되면 미리보기와 <b>영상 저장하기</b> 버튼이 나와요.
-          <br>📵 20초 동안은 <b>화면을 끄거나 다른 앱으로 나가지 마세요</b> — 그래야 끝까지 녹화돼요.
+          <br>📵 15~18초 동안은 <b>화면을 끄거나 다른 앱으로 나가지 마세요</b> — 그래야 끝까지 녹화돼요.
         </p>
         <div class="stage-wrap">
-          <canvas id="stageCanvas" width="720" height="1280"></canvas>
+          <canvas id="stageCanvas" width="1080" height="1920"></canvas>
         </div>
         <div class="prog"><div class="prog-bar" id="progBar"></div></div>
         <div class="prog-txt" id="progTxt">대기 중 — 버튼을 누르면 시작해요</div>
@@ -1025,15 +1025,51 @@
   /* ── 블로그 본문 가져오기 (GitHub Pages = 서버 없음 → CORS 프록시) ── */
   var IMG_RE = /https:\/\/(?:blogfiles|postfiles|mblogthumb-phinf)\.pstatic\.net\/[^"'\s<>)\]]+/g;
 
+  /* 네이버 사진 URL 은 ?type=w800 · w540 · w2 처럼 축소본을 가리키는 파라미터가 붙어 있다.
+     저장할 때는 type 을 떼어 두고, 쓰는 자리에서 맞는 크기를 다시 붙인다(영상은 w2000, 화면 썸네일은 w773·w800). */
+  function stripNaverType(u){
+    u = String(u || "").trim();
+    if (!u) return "";
+    if (u.indexOf("pstatic.net/") < 0) return u;            /* 네이버 사진이 아니면 그대로 */
+    var q = u.indexOf("?");
+    var path = q < 0 ? u : u.slice(0, q);
+    var params = (q < 0 ? "" : u.slice(q + 1)).split("&").filter(function(p){
+      return p && p.split("=")[0].toLowerCase() !== "type";   /* 축소 파라미터 제거 */
+    });
+    return params.length ? path + "?" + params.join("&") : path;
+  }
+
+  function withType(u, t){
+    var sep = u.indexOf("?") < 0 ? "?" : "&";
+    return u.indexOf("pstatic.net/") < 0 ? u : u + sep + "type=" + t;
+  }
+
+  /* 영상용 후보 URL — mblogthumb(모바일 섬네일 서버)는 w2000 을 주지 않고 w966 이 최대라서,
+     같은 경로를 postfiles 로 바꾸면 원본 해상도(w2000)를 받을 수 있다. 안 되면 w966 으로 내려간다. */
+  function videoCands(u){
+    var base = stripNaverType(u);
+    if (base.indexOf("pstatic.net/") < 0) return [u];
+    var post = base.replace("://mblogthumb-phinf.pstatic.net/", "://postfiles.pstatic.net/");
+    var out = [withType(post, "w2000"), withType(post, "w966")];
+    if (base.indexOf("mblogthumb-phinf") > -1) out.push(withType(base, "w966"));
+    return out;
+  }
+
+  function thumbUrl(u){
+    u = stripNaverType(u);
+    /* mblogthumb 은 w800, postfiles 는 w773 이 실제로 열리는 크기 */
+    return withType(u, u.indexOf("mblogthumb-phinf") > -1 ? "w800" : "w773");
+  }
+
   function uniqImages(list){
     var seen = {}, out = [];
     (list || []).forEach(function(u){
       u = String(u || "").replace(/\\\//g, "/").replace(/&amp;/g, "&");
+      u = stripNaverType(u);
+      if (!u) return;
       var base = u.split("?")[0];
       if (seen[base]) return;
       seen[base] = 1;
-      u = u.replace(/type=w\d+/, "type=w800");
-      if (u.indexOf("mblogthumb-phinf") > -1 && u.indexOf("?") < 0) u += "?type=w800";
       out.push(u);
     });
     return out.slice(0, 16);
@@ -1228,7 +1264,7 @@
       var on = pos >= 0 ? " on" : "";
       var ord = pos >= 0 ? (pos + 1) : "+";
       return '<div class="ph' + on + '" data-idx="' + idx + '">' +
-               '<img src="' + esc(u) + '" loading="lazy" referrerpolicy="no-referrer" alt="" onerror="this.style.opacity=0.15">' +
+               '<img src="' + esc(thumbUrl(u)) + '" loading="lazy" referrerpolicy="no-referrer" alt="" onerror="this.style.opacity=0.15">' +
                '<span class="ord">' + ord + "</span>" +
              "</div>";
     }).join("");
@@ -1279,7 +1315,7 @@
     var imgUrl = state.images[state.selected[idx]] || state.images[state.selected[0]] || "";
     var pvImg = $("pvImg");
     if (imgUrl){
-      pvImg.src = imgUrl;
+      pvImg.src = thumbUrl(imgUrl);
       pvImg.style.display = "block";
     } else {
       pvImg.removeAttribute("src");
@@ -1337,12 +1373,13 @@
     lines.push("- 성우: " + voiceLabel);
     lines.push("- 배경음악: " + bgmLabel);
     lines.push("- 자막 스타일: " + subLabel);
+    lines.push("- 길이: " + calcTotal(imgs.length).toFixed(1) + "초 (사진 " + imgs.length + "장 기준 · 15~18초)");
     lines.push("- 공정위 문구: " + discLabel + (disc.badge ? " (영상 상단 배지: " + disc.badge + ")" : ""));
     if (state.clipMemo) lines.push("- 짧은 영상 메모: " + state.clipMemo);
     lines.push("");
     lines.push("■ 사용할 사진 (" + imgs.length + "장, 순서대로)");
     if (imgs.length){
-      imgs.forEach(function(u, i){ lines.push((i + 1) + ". " + u); });
+      imgs.forEach(function(u, i){ lines.push((i + 1) + ". " + videoCands(u)[0]); });
     } else {
       lines.push("- (사진 없음 · 자막 위주로 만들어 주세요)");
     }
@@ -1482,16 +1519,34 @@
   });
 
   /* ══════════════════════════════════════════════════════════════════
-     영상 렌더러 — canvas 720×1280 · 30fps → MediaRecorder
+     영상 렌더러 — canvas 1080×1920 · 30fps → MediaRecorder
      ══════════════════════════════════════════════════════════════════ */
   var VID = {
-    W: 720, H: 1280, FPS: 30, TOTAL_SEC: 20, XFADE: 0.36,
+    /* 캔버스는 1080×1920(Full HD 9:16)으로 그리고, 자막·배지 좌표는 기존 720×1280 기준에
+       1.5배 확대해 그린다 → 위치는 그대로, 해상도만 올라간다 */
+    W: 720, H: 1280, OUT_W: 1080, OUT_H: 1920, SCALE: 1.5,
+    FPS: 30, PHOTO_SEC: 2.75, MIN_SEC: 15, MAX_SEC: 18, TOTAL_SEC: 16.5, XFADE: 0.36,
     FONT: 'Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif',
     running: false, url: null, mime: "", lastSec: 0
   };
 
   var stageCanvas = document.getElementById("stageCanvas");
+  stageCanvas.width = VID.OUT_W;
+  stageCanvas.height = VID.OUT_H;
   var stageCtx = stageCanvas.getContext("2d");
+
+  function stageSpace(){
+    stageCtx.setTransform(VID.SCALE, 0, 0, VID.SCALE, 0, 0);
+    stageCtx.imageSmoothingEnabled = true;
+    stageCtx.imageSmoothingQuality = "high";
+  }
+
+  /* 사진 1장당 약 2.75초 · 6장이면 16.5초 · 최소 15초 ~ 최대 18초 */
+  function calcTotal(n){
+    if (!n) return VID.MIN_SEC;
+    var t = n * VID.PHOTO_SEC;
+    return Math.round(Math.min(VID.MAX_SEC, Math.max(VID.MIN_SEC, t)) * 10) / 10;
+  }
 
   function vRound(ctx, x, y, w, h, r){
     r = Math.max(0, Math.min(r, w / 2, h / 2));
@@ -1510,7 +1565,8 @@
 
   /* ── 사진 불러오기: CORS 헤더를 주는 이미지 프록시부터 시도 ───────── */
   function imgProxy(u, host){
-    return "https://" + host + "/?url=" + encodeURIComponent(u) + "&w=1080&output=jpg&q=88";
+    /* 원본 해상도(type=w2000)를 1080×1920 출력에 충분한 1440px · q95 로 받아 온다 */
+    return "https://" + host + "/?url=" + encodeURIComponent(u) + "&w=1440&output=jpg&q=95";
   }
 
   function loadDirectImage(u, cors){
@@ -1534,14 +1590,20 @@
     // 폰에서 고른 사진(blob:)·데이터 URL은 같은 출처라 캔버스를 오염시키지 않아요
     if (/^(blob|data):/i.test(u)) return loadDirectImage(u, false);
 
-    var tries = [imgProxy(u, "wsrv.nl"), imgProxy(u, "images.weserv.nl"), null];
+    /* 원본(w2000) → w966 → (필요하면 mblogthumb w966) 순서로, 각각 CORS 를 주는 프록시부터 시도한다 */
+    var cands = videoCands(u);
+    var tries = [];
+    cands.forEach(function(v){
+      tries.push({src: imgProxy(v, "wsrv.nl"), cors: true});
+      tries.push({src: imgProxy(v, "images.weserv.nl"), cors: true});
+      tries.push({src: v, cors: true});
+    });
     var i = 0;
     return new Promise(function(resolve){
       function next(){
         if (i >= tries.length) return resolve(null);
-        var src = tries[i++];
-        var load = src ? loadDirectImage(src, true) : loadDirectImage(u, true);
-        load.then(function(img){ if (img) resolve(img); else next(); });
+        var t = tries[i++];
+        loadDirectImage(t.src, t.cors).then(function(img){ if (img) resolve(img); else next(); });
       }
       next();
     });
@@ -1869,6 +1931,7 @@
   }
 
   function paintIdleStage(){
+    stageSpace();
     drawBackdrop(stageCtx);
     stageCtx.save();
     stageCtx.fillStyle = "rgba(255,255,255,0.9)";
@@ -1893,7 +1956,7 @@
   /* ── WEBM 길이(Duration) 채우기 ──────────────────────────────────────
      MediaRecorder 가 만든 webm 은 길이 정보가 비어 있어서(플레이어가 N/A 로 봄)
      인스타·클립 같은 앱이 길이를 못 읽는 경우가 있다. EBML 의 Segment > Info 에
-     Duration(0x4489) 을 넣어 20초짜리 파일로 만들어 준다. 실패하면 원본 그대로. */
+     Duration(0x4489) 을 넣어 실제 영상 길이를 채워 준다. 실패하면 원본 그대로. */
   function ebmlReadVint(buf, pos, keepMarker){
     if (pos >= buf.length) return null;
     var b = buf[pos];
@@ -2044,8 +2107,8 @@
     var info = document.getElementById("fileInfo");
     var recSec = (VID.lastSec && VID.lastSec > 0) ? VID.lastSec : VID.TOTAL_SEC;
     info.className = "prog-txt";
-    info.textContent = "✅ 완성 · " + ext.toUpperCase() + " · " + mb + "MB · 720×1280 · " + recSec.toFixed(1) + "초";
-    /* 저장 전에 실제 길이를 보여 준다 — 20초보다 짧게 저장되면 바로 알 수 있게 */
+    info.textContent = "✅ 완성 · " + ext.toUpperCase() + " · " + mb + "MB · 1080×1920 · " + recSec.toFixed(1) + "초";
+    /* 저장 전에 실제 길이를 보여 준다 — 목표 시간보다 짧게 저장되면 바로 알 수 있게 */
     var showDur = function(){
       var dur = 0;
       try { dur = v.duration; } catch(e){ dur = 0; }
@@ -2056,7 +2119,7 @@
           + ext.toUpperCase() + " · " + mb + "MB<br>브라우저가 녹화를 일찍 끊었어요. <b>🔄 다시 만들기</b>를 한 번 더 눌러 주세요.";
       } else {
         info.className = "prog-txt ok";
-        info.innerHTML = "✅ 완성 · <b>" + dur.toFixed(1) + "초</b> · " + ext.toUpperCase() + " · " + mb + "MB · 720×1280 · 30fps";
+        info.innerHTML = "✅ 완성 · <b>" + dur.toFixed(1) + "초</b> · " + ext.toUpperCase() + " · " + mb + "MB · 1080×1920 · 30fps";
       }
     };
     v.addEventListener("loadedmetadata", showDur);
@@ -2109,6 +2172,7 @@
     var cuts = state.cuts.slice();
     if (!cuts.length) cuts = [{label: "", sub: "", kw: "", nar: ""}];
     var disc = currentDisc();
+    /* 총 길이는 사진을 불러온 뒤 장수에 맞춰 15~18초로 다시 계산한다 */
     var total = VID.TOTAL_SEC;
     var cutLen = total / cuts.length;
 
@@ -2136,9 +2200,14 @@
     loads.then(function(loaded){
       var gallery = loaded.filter(Boolean);
 
+      /* 사진 1장당 2.75초 → 6장이면 16.5초, 최소 15초 ~ 최대 18초 */
+      total = calcTotal(gallery.length);
+      VID.TOTAL_SEC = total;
+      cutLen = total / cuts.length;   /* 4컷 자막·나레이션도 총 길이를 4등분해서 바꿔 준다 */
+
       progTxt.textContent = gallery.length
-        ? "녹화 시작 · 사진 " + gallery.length + "장 · 1장당 " + (total / gallery.length).toFixed(1) + "초 · 총 " + total.toFixed(1) + "초"
-        : "사진을 못 불러와 자막·배경 위주로 녹화해요";
+        ? "녹화 시작 · 사진 " + gallery.length + "장 · 1장당 " + (total / gallery.length).toFixed(2) + "초 · 총 " + total.toFixed(1) + "초 (1080×1920)"
+        : "사진을 못 불러와 자막·배경 위주로 녹화해요 (" + total.toFixed(1) + "초)";
 
       /* 오디오 */
       var ac = null, dest = null;
@@ -2167,19 +2236,22 @@
       var mix = new MediaStream(tracks);
 
       VID.mime = pickMime(!!dest);
-      var opts = { videoBitsPerSecond: 4500000 };
-      if (VID.mime) opts.mimeType = VID.mime;
-      if (dest) opts.audioBitsPerSecond = 128000;
-
-      var rec = null;
-      try { rec = new MediaRecorder(mix, opts); }
-      catch(e){ try { rec = new MediaRecorder(mix); } catch(e2){ rec = null; } }
+      /* 1080×1920 은 4.5Mbps 로는 뭉개져서 1차로 6Mbps, 기기가 거부하면 4.5Mbps 로 내려간다 */
+      var bitrates = [6000000, 4500000];
+      var rec = null, opts = null;
+      for (var bi = 0; bi < bitrates.length && !rec; bi++){
+        opts = { videoBitsPerSecond: bitrates[bi] };
+        if (VID.mime) opts.mimeType = VID.mime;
+        if (dest) opts.audioBitsPerSecond = 128000;
+        try { rec = new MediaRecorder(mix, opts); } catch(e){ rec = null; }
+      }
+      if (!rec){ try { rec = new MediaRecorder(mix); } catch(e2){ rec = null; } }
       if (!rec){
         progTxt.textContent = "이 브라우저에서는 영상 녹화가 시작되지 않아요. 다른 브라우저로 열어 주세요.";
         resetRenderUI();
         return;
       }
-      console.log("[reels] MediaRecorder", rec.mimeType || VID.mime);
+      console.log("[reels] MediaRecorder", rec.mimeType || VID.mime, "bitrate", (opts && opts.videoBitsPerSecond) || "기본");
 
       var chunks = [];
       var finished = false;
@@ -2209,8 +2281,9 @@
         if (ac && ac.close) { try { ac.close(); } catch(e){} }
       };
 
-      /* 프레임 그리기: 자막은 4컷(5초씩), 사진은 20초에 균등 배분 */
+      /* 프레임 그리기: 자막은 4컷 균등(totalSec/4), 사진은 전체 길이에 균등 배분 */
       function drawFrame(t){
+        stageSpace();
         var idx = Math.max(0, Math.min(cuts.length - 1, Math.floor(t / cutLen)));
         var lt = t - idx * cutLen;
         var cut = cuts[idx] || {};
@@ -2269,7 +2342,7 @@
           VID.lastSec = Math.min(t, total + 1.5);
           drawFrame(total - 0.001);
           setProgress(97);
-          progTxt.textContent = "영상 마무리 중… (20초 채웠어요)";
+          progTxt.textContent = "영상 마무리 중… (" + total.toFixed(1) + "초 채웠어요)";
           btn.textContent = "영상 마무리 중…";
           clearInterval(timer);
           /* 마지막 청크까지 확실히 받아낸 뒤 정지 */
