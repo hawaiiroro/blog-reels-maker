@@ -1,0 +1,929 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>🎬 블로그 릴스·클립 메이커</title>
+<meta name="description" content="네이버 블로그 링크 하나로 릴스·클립 4컷 대본, 안전영역 자막, 성우 나레이션, 해시태그를 만드는 웹앱">
+<style>
+  :root {
+    --bg: #F6F3EE;
+    --card: #FFFFFF;
+    --ink: #1C1917;
+    --muted: #6B655E;
+    --line: #E5DFD5;
+    --accent: #E84A3C;
+    --accent-soft: #FDECE9;
+    --butter: #FFD54F;
+    --chip: #EFEAE2;
+    --shadow: 0 4px 14px rgba(28, 25, 23, 0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141210;
+      --card: #1F1C19;
+      --ink: #F5F2EC;
+      --muted: #A69F96;
+      --line: #302B26;
+      --accent: #FF6354;
+      --accent-soft: rgba(255, 99, 84, 0.16);
+      --butter: #FFD54F;
+      --chip: #2A2622;
+      --shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif; }
+  body { padding: 14px 14px calc(88px + env(safe-area-inset-bottom)); line-height: 1.45; }
+  .wrap { max-width: 1040px; margin: 0 auto; }
+
+  .hero {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 16px; border-radius: 18px; background: var(--card); border: 1px solid var(--line);
+    box-shadow: var(--shadow); margin-bottom: 14px;
+  }
+  .hero h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
+  .hero p { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+  .pill-badge {
+    flex-shrink: 0; font-size: 11px; font-weight: 700; padding: 5px 10px; border-radius: 999px;
+    background: var(--accent-soft); color: var(--accent); white-space: nowrap;
+  }
+
+  .grid-main { display: grid; grid-template-columns: 1fr; gap: 14px; }
+  @media (min-width: 820px) {
+    .grid-main { grid-template-columns: 1.2fr 0.8fr; align-items: start; }
+    .preview-col { position: sticky; top: 14px; }
+  }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+    padding: 14px 15px; box-shadow: var(--shadow); margin-bottom: 12px;
+  }
+  .card-title {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin: 0 0 10px; font-size: 15px; font-weight: 800;
+  }
+  .card-sub { font-size: 12px; color: var(--muted); font-weight: 500; }
+
+  .url-row { display: flex; gap: 8px; }
+  input[type="url"], input[type="text"], textarea {
+    width: 100%; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink);
+    border-radius: 12px; padding: 10px 12px; font-family: inherit; font-size: 13.5px; outline: none;
+  }
+  input:focus, textarea:focus { border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 54px; line-height: 1.4; }
+
+  .btn {
+    border: 0; border-radius: 12px; padding: 10px 14px; font-family: inherit; font-size: 13.5px; font-weight: 700;
+    cursor: pointer; transition: transform .08s ease, opacity .12s ease; white-space: nowrap;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-ghost { background: var(--chip); color: var(--ink); }
+  .btn:disabled { opacity: .55; cursor: default; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip {
+    border: 1.5px solid var(--line); background: var(--bg); color: var(--ink);
+    border-radius: 12px; padding: 8px 11px; font-size: 12.5px; font-weight: 600;
+    cursor: pointer; text-align: left; font-family: inherit;
+  }
+  .chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .chip small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+  .chip.on small { color: var(--ink); opacity: .8; }
+
+  .photo-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+  }
+  @media (max-width: 460px) { .photo-grid { grid-template-columns: repeat(3, 1fr); } }
+  .ph {
+    position: relative; aspect-ratio: 1 / 1; border-radius: 12px; overflow: hidden;
+    border: 2px solid transparent; background: var(--chip); cursor: pointer;
+  }
+  .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ph.on { border-color: var(--accent); }
+  .ph .ord {
+    position: absolute; top: 5px; left: 5px; min-width: 22px; height: 22px; padding: 0 6px;
+    border-radius: 999px; background: rgba(20, 18, 16, 0.72); color: #fff;
+    font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+  }
+  .ph.on .ord { background: var(--accent); }
+
+  .cut-item {
+    border: 1px solid var(--line); border-radius: 14px; padding: 10px 11px; margin-bottom: 9px;
+    background: var(--bg);
+  }
+  .cut-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 12px; font-weight: 700; color: var(--accent); }
+  .cut-label { font-size: 11px; color: var(--muted); margin: 5px 0 3px; display: block; }
+
+  /* 9:16 Preview Phone */
+  .phone-frame {
+    position: relative; width: 100%; max-width: 270px; aspect-ratio: 9 / 16; margin: 0 auto;
+    border-radius: 24px; overflow: hidden; background: #1A1816; border: 3px solid #2D2926;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.25);
+  }
+  .phone-bg { width: 100%; height: 100%; object-fit: cover; opacity: .78; display: block; }
+  .safe-guide {
+    position: absolute; inset: 42px 44px 104px 14px;
+    border: 1px dashed rgba(255, 255, 255, 0.32); border-radius: 10px; pointer-events: none;
+  }
+  .safe-tag {
+    position: absolute; top: -16px; left: 4px; font-size: 9.5px; color: rgba(255,255,255,.7);
+  }
+  .pv-badge {
+    position: absolute; top: 14px; left: 14px; background: rgba(0,0,0,.62); color: #fff;
+    font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 6px;
+  }
+  .pv-sub-wrap {
+    position: absolute; left: 16px; right: 48px; bottom: 118px; text-align: center;
+  }
+  .pv-sub {
+    display: inline-block; background: rgba(16, 14, 12, 0.82); color: #fff;
+    padding: 8px 12px; border-radius: 10px; font-size: 16px; font-weight: 700;
+    line-height: 1.32; white-space: pre-line;
+  }
+  .pv-sub .kw { color: var(--butter); }
+  .pv-ui-right {
+    position: absolute; right: 10px; bottom: 92px; display: flex; flex-direction: column; gap: 10px;
+    font-size: 15px; opacity: .65;
+  }
+  .pv-ui-bottom {
+    position: absolute; left: 14px; right: 14px; bottom: 14px; font-size: 10.5px; color: rgba(255,255,255,.8);
+  }
+  .pv-tabs { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .pv-dot {
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+    border-radius: 999px; padding: 4px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer; font-family: inherit;
+  }
+  .pv-dot.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .fab-bar {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    background: var(--card); border-top: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: center; gap: 10px; z-index: 20;
+  }
+  .fab-cta {
+    display: block; width: 100%; max-width: 520px; text-align: center; border: 0; font-family: inherit;
+    background: var(--accent); color: #fff; font-weight: 800; font-size: 15px;
+    padding: 13px 18px; border-radius: 14px; box-shadow: 0 4px 14px rgba(232, 74, 60, 0.35); cursor: pointer;
+  }
+  .status { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .status.err { color: var(--accent); font-weight: 600; }
+  .status.ok { color: #1F7A46; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .status.ok { color: #6ED49A; } }
+
+  details.paste { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 8px; }
+  details.paste summary { cursor: pointer; font-size: 12px; color: var(--muted); font-weight: 600; }
+  details.paste .inner { margin-top: 8px; }
+  .summary-box { font-size: 12px; min-height: 180px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.5; }
+  .hint { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+  .toast {
+    position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: #1C1917; color: #fff; font-size: 13px; font-weight: 700; padding: 10px 16px; border-radius: 999px;
+    opacity: 0; pointer-events: none; transition: opacity .18s ease; z-index: 30;
+  }
+  .toast.show { opacity: .95; }
+  footer { text-align: center; font-size: 11.5px; color: var(--muted); padding: 6px 0 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div>
+      <h1>🎬 블로그 릴스·클립 메이커</h1>
+      <p>블로그 링크만 넣으면 말하듯이 핵심 대본 · 안전영역 자막 · 성우 · 해시태그를 바로 정리해요.</p>
+    </div>
+    <span class="pill-badge">9:16 숏폼</span>
+  </header>
+
+  <div class="grid-main">
+    <div class="edit-col">
+      <!-- 1. 블로그 URL -->
+      <section class="card">
+        <div class="card-title">
+          <span>1. 블로그 글 불러오기</span>
+          <span class="card-sub">상단 메뉴·광고 자동 제외</span>
+        </div>
+        <div class="url-row">
+          <input type="url" id="blogUrl" placeholder="https://m.blog.naver.com/..." />
+          <button class="btn btn-primary" id="fetchBtn">불러오기</button>
+        </div>
+        <div class="status" id="fetchStatus">블로그 글 주소를 넣고 불러오기를 눌러 주세요.</div>
+        <details class="paste">
+          <summary>불러오기가 안 되면? 블로그 글 본문 붙여넣기</summary>
+          <div class="inner">
+            <textarea id="pasteBox" rows="5" placeholder="블로그 글 제목과 본문을 통째로 복사해서 붙여넣고, 아래 ‘붙여넣은 글로 대본 만들기’를 누르세요."></textarea>
+            <button class="btn btn-ghost" id="pasteBtn" style="margin-top:8px">붙여넣은 글로 대본 만들기</button>
+          </div>
+        </details>
+      </section>
+
+      <!-- 2. 사진 고르기 -->
+      <section class="card">
+        <div class="card-title">
+          <span>2. 사진 고르기 (<span id="selCount">0</span>장)</span>
+          <span class="card-sub">핵심 6~8장 추천</span>
+        </div>
+        <div class="photo-grid" id="photoGrid"></div>
+        <div class="status" id="photoHint">불러오기를 누르면 본문 사진만 깔끔하게 추려져요.</div>
+        <label class="cut-label" style="margin-top:10px">폰에 찍어 둔 2~3초 짧은 영상이 있으면 메모해 주세요 (선택)</label>
+        <input type="text" id="clipMemo" placeholder="예: 짬뽕 김 모라모라 나는 영상 채팅으로 보낼게요" />
+      </section>
+
+      <!-- 3. 옵션 -->
+      <section class="card">
+        <div class="card-title"><span>3. 성우 · 음악 · 공정위 문구</span></div>
+
+        <label class="cut-label">대본 톤</label>
+        <div class="chips" id="toneChips"></div>
+
+        <label class="cut-label" style="margin-top:10px">성우 목소리 (TTS)</label>
+        <div class="chips" id="voiceChips"></div>
+
+        <label class="cut-label" style="margin-top:10px">배경음악</label>
+        <div class="chips" id="bgmChips"></div>
+
+        <label class="cut-label" style="margin-top:10px">공정위 문구 (협찬 / 내돈내산)</label>
+        <div class="chips" id="discChips"></div>
+
+        <label class="cut-label" style="margin-top:10px">자막 스타일</label>
+        <div class="chips" id="subChips"></div>
+      </section>
+
+      <!-- 4. 컷별 대본 -->
+      <section class="card">
+        <div class="card-title">
+          <span>4. 컷별 자막 &amp; 성우 나레이션</span>
+          <span class="card-sub">한 줄 12~15자 · 말하듯이</span>
+        </div>
+        <div id="cutsWrap"></div>
+      </section>
+
+      <!-- 5. 설명글 & 해시태그 -->
+      <section class="card">
+        <div class="card-title">
+          <span>5. 릴스·클립 복붙 설명글</span>
+          <button class="btn btn-ghost" id="copyCapBtn" style="padding:6px 10px;font-size:12px">복사하기</button>
+        </div>
+        <textarea id="captionBox" rows="4"></textarea>
+      </section>
+
+      <!-- 6. 설정 복사 -->
+      <section class="card" id="handoffCard">
+        <div class="card-title">
+          <span>🎬 설정 복사해서 피클에 보내기</span>
+          <span class="card-sub">영상(MP4)은 피클이 만들어요</span>
+        </div>
+        <p class="hint" style="margin-top:0">
+          아래 칸을 복사해서 피클 채팅에 붙여넣고 <b>“이 설정으로 릴스 영상(MP4) 만들어줘”</b>라고 보내면,
+          1080×1920 세로 영상으로 뽑아 드려요.
+        </p>
+        <textarea class="summary-box" id="summaryBox" rows="12" readonly></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+          <button class="btn btn-primary" id="copySummaryBtn">📋 설정 복사하기</button>
+          <button class="btn btn-ghost" id="refreshSummaryBtn">새로 고침</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- 오른쪽: 9:16 안전영역 미리보기 -->
+    <aside class="preview-col">
+      <section class="card">
+        <div class="card-title">
+          <span>📱 안전영역 자막 미리보기</span>
+          <span class="card-sub" id="pvCutLabel">1 / 4</span>
+        </div>
+        <div class="phone-frame">
+          <img class="phone-bg" id="pvImg" alt="" referrerpolicy="no-referrer" />
+          <div class="safe-guide"><span class="safe-tag">안전 영역 (버튼 안 가림)</span></div>
+          <div class="pv-badge" id="pvBadge" style="display:none"></div>
+          <div class="pv-sub-wrap" id="pvSubWrap">
+            <span class="pv-sub" id="pvSub"></span>
+          </div>
+          <div class="pv-ui-right">❤️<br>💬<br>✈️</div>
+          <div class="pv-ui-bottom" id="pvBottom"></div>
+        </div>
+        <div class="pv-tabs" id="pvTabs"></div>
+      </section>
+    </aside>
+  </div>
+  <footer>happy_log 릴스·클립 메이커 · GitHub Pages</footer>
+</div>
+
+<div class="fab-bar">
+  <button class="fab-cta" id="buildBtn">🎬 설정 복사해서 피클에 보내기</button>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ── 프리셋 (서버 없이 파일 안에 내장) ───────────────────────────── */
+  var PRESETS = {
+    voices: [
+      {id: "sunhi_bright", label: "여성 · 밝고 경쾌한 톤", tag: "추천", sample: "여기 진짜 유모차 끌고 가기 편하더라고요!"},
+      {id: "sunhi_calm", label: "여성 · 차분한 리뷰 톤", tag: "깔끔", sample: "깔끔한 국물에 가족 외식으로 딱 좋았어요."},
+      {id: "injoon_calm", label: "남성 · 또렷한 정보 톤", tag: "정보형", sample: "부산진역 근처 가성비 맛집 핵심만 정리했어요."},
+      {id: "none", label: "성우 없음 (자막+BGM만)", tag: "무음", sample: "자막과 배경음악만으로 깔끔하게 만들어요."}
+    ],
+    bgm_modes: [
+      {id: "voice_only", label: "성우만 넣기 (인스타·클립 유행곡용)", desc: "앱에서 유행곡 얹을 때 소리가 안 겹쳐요"},
+      {id: "upbeat_reels", label: "신나는 릴스 BGM", desc: "경쾌한 템포로 시선 집중"},
+      {id: "warm_vlog", label: "감성 브이로그 BGM", desc: "잔잔하고 편안한 분위기"}
+    ],
+    tones: [
+      {id: "friendly", label: "말하듯이 친근한 톤"},
+      {id: "tips", label: "핵심만 콕! 꿀팁 숏폼 톤"},
+      {id: "mom", label: "육아맘 · 가족 나들이 톤"}
+    ],
+    disclosures: [
+      {id: "sponsored", label: "협찬 · 식사권 제공", badge: "협찬 · 식사권 제공", caption: "※ 식사권을 제공받아 직접 체험 후 작성한 솔직 리뷰입니다."},
+      {id: "own_money", label: "내돈내산", badge: "내돈내산 솔직후기", caption: "※ 직접 결제하고 작성한 내돈내산 솔직 후기입니다."},
+      {id: "none", label: "표시 안 함", badge: "", caption: ""}
+    ],
+    sub_styles: [
+      {id: "safe_yellow", label: "안전영역 + 노란 키워드 강조 (추천)"},
+      {id: "clean_white", label: "깔끔한 화이트 자막"},
+      {id: "none", label: "자막 없음"}
+    ]
+  };
+
+  /* ── 샘플 프로젝트 (그집짬뽕 0927 부산진역점) ─────────────────────── */
+  var SAMPLE_IMAGES = [
+    "https://mblogthumb-phinf.pstatic.net/MjAyNjEyMDVfMjQ5/MDAxNzk2NDY3NzI0MTY2.yUI4fuAOfHUi4oAzUyWs0xR6hJzsVDIn2POYMQcdC4og.K-fig6-JAuXGaYgr8qPh-a-Si82fSaGNwUV8QQi_Xasg.JPEG/900_20261205_142825.jpg?type=w800",
+    "https://mblogthumb-phinf.pstatic.net/MjAyNjEyMDVfNjYg/MDAxNzk2NDY3NzA1OTcx.VAKAQjCwdl7BoRv_rSnUb8fPcBV8lbmqK2i9ZglN6uQg.5Wx-ZxMo2jorWre9ZOENhqcwIzsqoeKDc-t1oCn9Em4g.JPEG/900_20261205_142748.jpg?type=w800",
+    "https://mblogthumb-phinf.pstatic.net/MjAyNjEyMDVfMTYy/MDAxNzk2NDY3ODAyNTkw.8iYGv6BcRIEplYVgRVsBuRsLgpiNqjYGoJRvPCla33gg.o17XKresdThRiJTXMLSdY5yuF6RIigU--LUgrLdcVlkg.JPEG/900_20261205_142855.jpg?type=w800",
+    "https://mblogthumb-phinf.pstatic.net/MjAyNjEyMDVfNDYg/MDAxNzk2NDY3ODAzNzIy.2JSnCCRn88X0QUiY-897dTsvpn1_B7fSxt2hPS0RgVgg.2evoa1fjyJ4pu6QCNIKlnqMz8UO3_tmNQ71XscM47isg.JPEG/900_20261205_143854.jpg?type=w800",
+    "https://mblogthumb-phinf.pstatic.net/MjAyNjEyMDVfMjU5/MDAxNzk2NDY3ODA0Mzk0.a_Yhl9Nm7l1I5D8idmS0eRLaPXQBu32pZ9K0YlFq-pEg.8lgTH7l_1Xk_M-DU_kPxn-jFQ8QXvev3JzF81Pu1oCwg.JPEG/900_20261205_142920.jpg?type=w800",
+    "https://mblogthumb-phinf.pstatic.net/MjAyNjEyMDVfMTM2/MDAxNzk2NDY3ODA1MTkx.oJbQ5-BwXPMnxeotG-oKZXbpev7W5ey-anP2M0R1yAog.iZAymiUmIuUdImhvmYRoHzb5fY3e2NCY9G8WIUsyJDkg.JPEG/900_20261205_142859.jpg?type=w800",
+    "https://mblogthumb-phinf.pstatic.net/MjAyNjEyMDVfNDEg/MDAxNzk2NDY3ODA2MTc3.J4vfiLwmOi6lmb6X_QgHJqvZMi_ro3uvDuQqGY-t-xUg.hVmtVG18Oqacc6yaVZPxZGc55wR3a1NZIGFbq89uC8Qg.JPEG/900_20261205_143033.jpg?type=w800",
+    "https://mblogthumb-phinf.pstatic.net/MjAyNjEyMDVfMjIx/MDAxNzk2NDY3ODA2OTE3.SF-ktEwYDx9zAUzt5LRgetdRsYilguJYBnErs_A4L6Qg._Z8wDE7LZKM_-rmFVafIdR_yPAAlY7yzDs4cfeaPhwIg.JPEG/900_20261205_143643.jpg?type=w800"
+  ];
+
+  var SAMPLE_PROJECT = {
+    url: "https://m.blog.naver.com/ksy7779/224505344365",
+    title: "[부산진역]그집짬뽕0927 유모차도 편한 맛집 짬짜세트+볶음밥 후기",
+    place: "그집짬뽕 0927 부산진역점",
+    cuts: [
+      {label: "1. 첫 2초 훅", sub: "부산진역 앞\n유모차도 편한 짬뽕집", kw: "유모차도 편한", nar: "부산진역 근처에서 유모차 끌고 가기 좋은 짬뽕집 찾으셨죠?"},
+      {label: "2. 핵심 메뉴", sub: "불향 가득 짬짜세트에\n고슬고슬 볶음밥까지", kw: "불향 가득", nar: "여기는 불향 가득한 짬짜세트랑 고슬고슬한 볶음밥 조합이 진짜 괜찮더라고요."},
+      {label: "3. 실사용 팁", sub: "아기의자 완비에\n홀도 넓어서 쾌적해요", kw: "아기의자 완비", nar: "홀이 넓고 아기의자도 잘 되어 있어서 아이랑 같이 가도 눈치 안 보이고 편했어요."},
+      {label: "4. 마무리 추천", sub: "부산진역 가족 외식\n그집짬뽕0927 추천!", kw: "가족 외식", nar: "아이랑 편하게 한 끼 해결할 곳 찾으시면 그집짬뽕 0927 꼭 가보세요!"}
+    ],
+    hashtags: "#부산진역맛집 #부산진역밥집 #그집짬뽕0927 #유모차가능맛집 #부산가족외식 #네이버클립",
+    images: SAMPLE_IMAGES,
+    selected: [0, 1, 3, 4, 6, 7]
+  };
+
+  var state = {
+    url: SAMPLE_PROJECT.url,
+    title: SAMPLE_PROJECT.title,
+    place: SAMPLE_PROJECT.place,
+    images: SAMPLE_PROJECT.images.slice(),
+    selected: SAMPLE_PROJECT.selected.slice(),
+    cuts: JSON.parse(JSON.stringify(SAMPLE_PROJECT.cuts)),
+    hashtags: SAMPLE_PROJECT.hashtags,
+    tone: "friendly",
+    voice: "sunhi_bright",
+    bgm: "voice_only",
+    disclosure: "sponsored",
+    subStyle: "safe_yellow",
+    clipMemo: "",
+    pvIdx: 0
+  };
+
+  /* ── 도우미 ──────────────────────────────────────────────────────── */
+  function esc(s){
+    return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];
+    });
+  }
+  function $(id){ return document.getElementById(id); }
+
+  var toastTimer = null;
+  function toast(msg){
+    var t = $("toast");
+    t.textContent = msg;
+    t.className = "toast show";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.className = "toast"; }, 1900);
+  }
+
+  function copyText(text, doneMsg){
+    function fallback(){
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed"; ta.style.top = "-1000px";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch(e){}
+      document.body.removeChild(ta);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ toast(doneMsg); }, function(){ fallback(); toast(doneMsg); });
+    } else {
+      fallback(); toast(doneMsg);
+    }
+  }
+
+  function saveDraft(){
+    try {
+      localStorage.setItem("reels.draft", JSON.stringify({
+        url: state.url,
+        title: state.title,
+        selectedImages: state.selected.map(function(i){ return state.images[i]; }).filter(Boolean),
+        cuts: state.cuts,
+        tone: state.tone,
+        voice: state.voice,
+        bgm: state.bgm,
+        disclosure: state.disclosure,
+        subStyle: state.subStyle,
+        clipMemo: state.clipMemo,
+        caption: $("captionBox").value,
+        hashtags: state.hashtags
+      }));
+    } catch(e){}
+  }
+
+  /* ── 대본 생성 (Flask app.py 의 build_cuts 를 그대로 옮김) ────────── */
+  function guessPlace(title){
+    var clean = String(title || "").replace(/\[[^\]]*\]/g, "").trim();
+    if (!clean) return "여기";
+    var first = clean.split(/\s+/)[0];
+    return first || "여기";
+  }
+
+  function buildCuts(title, paras, tone){
+    var cleanTitle = String(title || "").replace(/\[[^\]]*\]/g, "").trim();
+    var placeGuess = guessPlace(title);
+    var shortHook = cleanTitle.length > 18 ? cleanTitle.slice(0, 16).trim() : (cleanTitle || "오늘 다녀온 찐후기");
+
+    var body = (paras || []).filter(function(p){ return p.indexOf("#") !== 0 && p.length >= 12; });
+    var p1 = body.length > 1 ? body[1] : (body.length ? body[0] : "직접 다녀와 보니 분위기가 정말 좋더라고요.");
+    var p2 = body.length > 3 ? body[Math.floor(body.length / 2)] : "사진만 봐도 퀄리티가 딱 느껴지죠.";
+
+    function trimSub(s){
+      s = String(s || "").replace(/[☺️✨️ㅎㅋ~]+/g, "").trim();
+      if (s.length <= 15) return s;
+      return s.slice(0, 14).trim() + "\n" + s.slice(14, 27).trim();
+    }
+
+    var c1nar, c4nar;
+    if (tone === "tips"){
+      c1nar = placeGuess + " 가기 전에 핵심만 20초로 딱 정리해 드릴게요.";
+      c4nar = "저장해 두고 필요할 때 바로 꺼내 보세요!";
+    } else if (tone === "mom"){
+      c1nar = "아이랑 같이 가기 좋은 " + placeGuess + ", 직접 다녀와 봤어요.";
+      c4nar = "주말에 아이랑 나들이 코스로 딱이니까 꼭 들러 보세요!";
+    } else {
+      c1nar = "요즘 많이 찾는 " + placeGuess + ", 제가 직접 다녀와 봤거든요.";
+      c4nar = "전체 후기랑 상세 정보는 블로그에 정리해 뒀으니 참고해 보세요!";
+    }
+
+    return [
+      {label: "1. 첫 2초 훅", sub: trimSub(shortHook), kw: placeGuess, nar: c1nar},
+      {label: "2. 핵심 포인트", sub: trimSub(p1.slice(0, 28)), kw: p1.slice(0, 6).trim(), nar: p1.slice(0, 55).trim()},
+      {label: "3. 실사용 느낌", sub: trimSub(p2.slice(0, 28)), kw: p2.slice(0, 6).trim(), nar: p2.slice(0, 55).trim()},
+      {label: "4. 마무리 추천", sub: placeGuess.slice(0, 10) + "\n저장하고 가보세요!", kw: "저장하고", nar: c4nar}
+    ];
+  }
+
+  function pickEven(n, want){
+    if (n <= want) return Array.from({length: n}, function(_, i){ return i; });
+    var step = (n - 1) / (want - 1), out = {};
+    for (var i = 0; i < want; i++) out[Math.round(i * step)] = 1;
+    return Object.keys(out).map(Number).sort(function(a, b){ return a - b; });
+  }
+
+  function normalizeUrl(raw){
+    var u = String(raw || "").trim();
+    if (!u) return "";
+    if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+    u = u.replace("://blog.naver.com", "://m.blog.naver.com");
+    return u;
+  }
+
+  /* ── 블로그 본문 가져오기 (GitHub Pages = 서버 없음 → CORS 프록시) ── */
+  var IMG_RE = /https:\/\/(?:blogfiles|postfiles|mblogthumb-phinf)\.pstatic\.net\/[^"'\s<>)\]]+/g;
+
+  function uniqImages(list){
+    var seen = {}, out = [];
+    (list || []).forEach(function(u){
+      u = String(u || "").replace(/\\\//g, "/").replace(/&amp;/g, "&");
+      var base = u.split("?")[0];
+      if (seen[base]) return;
+      seen[base] = 1;
+      out.push(u.replace(/type=w\d+/, "type=w800"));
+    });
+    return out.slice(0, 16);
+  }
+
+  function parseHtml(text){
+    var doc = new DOMParser().parseFromString(text, "text/html");
+    var og = doc.querySelector('meta[property="og:title"]');
+    var title = (og && og.content) || doc.title || "네이버 블로그 글";
+    title = title.replace(/\s*:\s*네이버 블로그\s*$/, "").trim() || "네이버 블로그 글";
+
+    var images = uniqImages((text.match(IMG_RE) || []).filter(function(u){
+      return u.indexOf("MjAy") > -1 || u.indexOf("202") > -1;
+    }));
+
+    var paras = [], tags = [];
+    var nodes = doc.querySelectorAll('p.se-text-paragraph, div.se-component.se-text p, .se-text-paragraph');
+    Array.prototype.forEach.call(nodes, function(el){
+      var clean = (el.textContent || "").replace(/\s+/g, " ").replace(/\u200b/g, "").trim();
+      if (!clean) return;
+      if (clean.charAt(0) === "#"){
+        (clean.match(/#[^\s#]+/g) || []).forEach(function(t){ tags.push(t); });
+      } else {
+        paras.push(clean);
+      }
+    });
+    if (!paras.length){
+      Array.prototype.forEach.call(doc.querySelectorAll("p"), function(el){
+        var clean = (el.textContent || "").replace(/\s+/g, " ").trim();
+        if (clean.length >= 12 && clean.charAt(0) !== "#") paras.push(clean);
+      });
+    }
+    return {title: title, images: images, paras: paras, tags: tags};
+  }
+
+  function parseMarkdown(md){
+    var mTitle = md.match(/^Title:\s*(.+)$/m);
+    var title = (mTitle ? mTitle[1] : "").replace(/\s*:\s*네이버 블로그\s*$/, "").trim() || "네이버 블로그 글";
+
+    var images = uniqImages((md.match(IMG_RE) || []).filter(function(u){
+      return u.indexOf("MjAy") > -1 || u.indexOf("202") > -1;
+    }));
+
+    var paras = [], tags = [];
+    md.split(/\r?\n/).forEach(function(line){
+      var s = line.trim();
+      if (!s) return;
+      if (/^(Title|URL Source|Markdown Content|Published Time|Warning):/i.test(s)) return;
+      if (s.indexOf("![") === 0) return;
+      if (s === "​" || s === "**​**") return;
+      if (/^©\s*NAVER/i.test(s)) return;
+      var bare = s.replace(/\*\*/g, "").trim();
+      if (!bare) return;
+      if (bare.charAt(0) === "#"){
+        (bare.match(/#[^\s#]+/g) || []).forEach(function(t){ tags.push(t); });
+        return;
+      }
+      if (bare.length >= 2) paras.push(bare);
+    });
+    return {title: title, images: images, paras: paras, tags: tags};
+  }
+
+  function fetchWithTimeout(url, ms){
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = setTimeout(function(){ if (ctrl) ctrl.abort(); }, ms);
+    var opt = {method: "GET"};
+    if (ctrl) opt.signal = ctrl.signal;
+    return fetch(url, opt).then(function(r){
+      clearTimeout(timer);
+      return r.text().then(function(t){ return {status: r.status, ok: r.ok, text: t}; });
+    }, function(e){ clearTimeout(timer); throw e; });
+  }
+
+  var ROUTES = [
+    {name: "allorigins", kind: "html", build: function(u){ return "https://api.allorigins.win/raw?url=" + encodeURIComponent(u); }},
+    {name: "corsproxy", kind: "html", build: function(u){ return "https://corsproxy.io/?url=" + encodeURIComponent(u); }},
+    {name: "codetabs", kind: "html", build: function(u){ return "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(u); }},
+    {name: "jina-reader", kind: "md", build: function(u){ return "https://r.jina.ai/" + u; }}
+  ];
+
+  function looksParsed(res){
+    return res && (res.paras.length >= 2 || res.images.length >= 2);
+  }
+
+  function loadBlog(rawUrl){
+    var target = normalizeUrl(rawUrl);
+    var st = $("fetchStatus");
+    if (!target){ st.textContent = "블로그 링크를 먼저 입력해 주세요."; st.className = "status err"; return; }
+
+    var btn = $("fetchBtn");
+    btn.disabled = true;
+    btn.textContent = "불러오는 중...";
+    st.className = "status";
+    st.textContent = "본문과 사진만 깔끔하게 정리하고 있어요...";
+
+    var i = 0, lastErr = "";
+    function next(){
+      if (i >= ROUTES.length){
+        st.className = "status err";
+        st.innerHTML = "❌ 블로그를 불러오지 못했어요. (" + esc(lastErr || "프록시 응답 없음") + ")<br>아래 <b>‘블로그 글 본문 붙여넣기’</b>로 대본을 만들 수 있어요.";
+        btn.disabled = false; btn.textContent = "불러오기";
+        return;
+      }
+      var route = ROUTES[i++];
+      fetchWithTimeout(route.build(target), 20000).then(function(r){
+        if (!r.ok) throw new Error(route.name + " " + r.status);
+        var parsed = route.kind === "html" ? parseHtml(r.text) : parseMarkdown(r.text);
+        if (!looksParsed(parsed)) throw new Error(route.name + " 본문 인식 실패");
+        applyParsed(parsed, target);
+        st.className = "status ok";
+        st.textContent = "✅ 사진 " + state.images.length + "장 중 " + state.selected.length + "장을 자동 추천했어요!"
+          + (state.images.length ? "" : " (사진은 아래 ‘본문 붙여넣기’로는 못 가져와요)");
+        btn.disabled = false; btn.textContent = "불러오기";
+      }).catch(function(err){
+        lastErr = (err && err.message) ? err.message : String(err);
+        next();
+      });
+    }
+    next();
+  }
+
+  function applyParsed(parsed, url){
+    state.url = url;
+    state.title = parsed.title || "네이버 블로그 글";
+    state.place = guessPlace(state.title);
+    state.images = parsed.images || [];
+    state.selected = pickEven(state.images.length, 6);
+    state.cuts = buildCuts(state.title, parsed.paras || [], state.tone);
+    var tags = parsed.tags || [];
+    state.hashtags = tags.length ? tags.slice(0, 7).join(" ") : "#내돈내산 #솔직후기 #네이버클립 #인스타릴스";
+    state.pvIdx = 0;
+    $("blogUrl").value = url;
+    renderAll();
+  }
+
+  /* ── 렌더 ────────────────────────────────────────────────────────── */
+  function renderChips(elId, list, key, extraKey){
+    var el = $(elId);
+    el.innerHTML = (list || []).map(function(item){
+      var on = state[key] === item.id ? " on" : "";
+      var sub = extraKey && item[extraKey] ? "<small>" + esc(item[extraKey]) + "</small>" : "";
+      return '<button type="button" class="chip' + on + '" data-k="' + esc(key) + '" data-v="' + esc(item.id) + '">' + esc(item.label) + sub + "</button>";
+    }).join("");
+  }
+
+  function renderPhotos(){
+    var grid = $("photoGrid");
+    $("selCount").textContent = String(state.selected.length);
+    if (!state.images.length){
+      grid.innerHTML = "";
+      $("photoHint").style.display = "block";
+      $("photoHint").textContent = "불러오기를 누르면 본문 사진만 깔끔하게 추려져요.";
+      return;
+    }
+    $("photoHint").style.display = "none";
+    grid.innerHTML = state.images.map(function(u, idx){
+      var pos = state.selected.indexOf(idx);
+      var on = pos >= 0 ? " on" : "";
+      var ord = pos >= 0 ? (pos + 1) : "+";
+      return '<div class="ph' + on + '" data-idx="' + idx + '">' +
+               '<img src="' + esc(u) + '" loading="lazy" referrerpolicy="no-referrer" alt="" onerror="this.style.opacity=0.15">' +
+               '<span class="ord">' + ord + "</span>" +
+             "</div>";
+    }).join("");
+  }
+
+  function renderCuts(){
+    var wrap = $("cutsWrap");
+    wrap.innerHTML = state.cuts.map(function(c, i){
+      return '<div class="cut-item">' +
+               '<div class="cut-head"><span>' + esc(c.label) + '</span><span>노란 강조: ' + esc(c.kw || "-") + "</span></div>" +
+               '<label class="cut-label">화면 자막 (1~2줄 짧게)</label>' +
+               '<textarea data-ci="' + i + '" data-cf="sub">' + esc(c.sub) + "</textarea>" +
+               '<label class="cut-label">성우 나레이션 (말하듯이)</label>' +
+               '<textarea data-ci="' + i + '" data-cf="nar">' + esc(c.nar) + "</textarea>" +
+             "</div>";
+    }).join("");
+  }
+
+  function currentDisc(){
+    var d = (PRESETS.disclosures || []).filter(function(x){ return x.id === state.disclosure; })[0];
+    return d || {badge: "", caption: ""};
+  }
+
+  function buildCaption(){
+    var disc = currentDisc();
+    var top = disc.caption ? disc.caption + "\n\n" : "";
+    var summary = (state.cuts[0] ? state.cuts[0].nar : "") + "\n" + (state.cuts[3] ? state.cuts[3].nar : "");
+    return top + summary.trim() + "\n\n" + (state.hashtags || "");
+  }
+
+  function updateCaption(){
+    $("captionBox").value = buildCaption();
+  }
+
+  function renderPreview(){
+    var cuts = state.cuts || [];
+    var idx = Math.min(state.pvIdx, Math.max(0, cuts.length - 1));
+    var cut = cuts[idx] || {sub: "", kw: ""};
+    $("pvCutLabel").textContent = (idx + 1) + " / " + (cuts.length || 1);
+
+    var imgUrl = state.images[state.selected[idx]] || state.images[state.selected[0]] || "";
+    var pvImg = $("pvImg");
+    if (imgUrl){
+      pvImg.src = imgUrl;
+      pvImg.style.display = "block";
+    } else {
+      pvImg.removeAttribute("src");
+      pvImg.style.display = "none";
+    }
+
+    var badge = $("pvBadge");
+    var disc = currentDisc();
+    if (disc.badge){ badge.textContent = disc.badge; badge.style.display = "block"; }
+    else badge.style.display = "none";
+
+    var subWrap = $("pvSubWrap"), subEl = $("pvSub");
+    if (state.subStyle === "none"){
+      subWrap.style.display = "none";
+    } else {
+      subWrap.style.display = "block";
+      var htmlSub = esc(cut.sub || "");
+      if (state.subStyle === "safe_yellow" && cut.kw){
+        var ekw = esc(cut.kw);
+        htmlSub = htmlSub.replace(ekw, '<span class="kw">' + ekw + "</span>");
+      }
+      subEl.innerHTML = htmlSub;
+    }
+
+    $("pvBottom").textContent = (state.title || "").slice(0, 32) + "...";
+    $("pvTabs").innerHTML = cuts.map(function(_, i){
+      return '<button type="button" class="pv-dot' + (i === idx ? " on" : "") + '" data-pv="' + i + '">' + (i + 1) + "컷</button>";
+    }).join("");
+  }
+
+  function labelOf(list, id){
+    var hit = (list || []).filter(function(x){ return x.id === id; })[0];
+    return hit ? hit.label : id;
+  }
+
+  function buildSummary(){
+    var toneLabel = labelOf(PRESETS.tones, state.tone);
+    var voiceLabel = labelOf(PRESETS.voices, state.voice);
+    var bgmLabel = labelOf(PRESETS.bgm_modes, state.bgm);
+    var discLabel = labelOf(PRESETS.disclosures, state.disclosure);
+    var subLabel = labelOf(PRESETS.sub_styles, state.subStyle);
+    var disc = currentDisc();
+    var imgs = state.selected.map(function(i){ return state.images[i]; }).filter(Boolean);
+
+    var lines = [];
+    lines.push("[릴스·클립 영상 제작 요청]");
+    lines.push("아래 설정 그대로 1080×1920 세로 숏폼 영상(MP4)을 만들어 주세요.");
+    lines.push("");
+    lines.push("■ 블로그");
+    lines.push("- 링크: " + (state.url || "-"));
+    lines.push("- 제목: " + (state.title || "-"));
+    lines.push("");
+    lines.push("■ 영상 옵션");
+    lines.push("- 대본 톤: " + toneLabel);
+    lines.push("- 성우: " + voiceLabel);
+    lines.push("- 배경음악: " + bgmLabel);
+    lines.push("- 자막 스타일: " + subLabel);
+    lines.push("- 공정위 문구: " + discLabel + (disc.badge ? " (영상 상단 배지: " + disc.badge + ")" : ""));
+    if (state.clipMemo) lines.push("- 짧은 영상 메모: " + state.clipMemo);
+    lines.push("");
+    lines.push("■ 사용할 사진 (" + imgs.length + "장, 순서대로)");
+    if (imgs.length){
+      imgs.forEach(function(u, i){ lines.push((i + 1) + ". " + u); });
+    } else {
+      lines.push("- (사진 없음 · 자막 위주로 만들어 주세요)");
+    }
+    lines.push("");
+    lines.push("■ 컷별 자막 & 나레이션");
+    state.cuts.forEach(function(c){
+      lines.push("[" + c.label + "]");
+      lines.push("  화면 자막: " + String(c.sub || "").replace(/\n/g, " / "));
+      lines.push("  노란 강조: " + (c.kw || "-"));
+      lines.push("  성우 나레이션: " + (c.nar || "-"));
+    });
+    lines.push("");
+    lines.push("■ 해시태그");
+    lines.push(state.hashtags || "-");
+    lines.push("");
+    lines.push("■ 릴스·클립 설명글 (그대로 사용)");
+    lines.push(buildCaption());
+    return lines.join("\n");
+  }
+
+  function renderSummary(){
+    $("summaryBox").value = buildSummary();
+  }
+
+  function renderAll(){
+    renderChips("toneChips", PRESETS.tones, "tone");
+    renderChips("voiceChips", PRESETS.voices, "voice", "sample");
+    renderChips("bgmChips", PRESETS.bgm_modes, "bgm", "desc");
+    renderChips("discChips", PRESETS.disclosures, "disclosure");
+    renderChips("subChips", PRESETS.sub_styles, "subStyle");
+    renderPhotos();
+    renderCuts();
+    updateCaption();
+    renderPreview();
+    renderSummary();
+    saveDraft();
+  }
+
+  /* ── 이벤트 ──────────────────────────────────────────────────────── */
+  $("blogUrl").value = state.url;
+
+  document.addEventListener("click", function(e){
+    var chip = e.target.closest("[data-k]");
+    if (chip){
+      state[chip.getAttribute("data-k")] = chip.getAttribute("data-v");
+      renderAll();
+      return;
+    }
+    var ph = e.target.closest("[data-idx]");
+    if (ph){
+      var idx = parseInt(ph.getAttribute("data-idx"), 10);
+      var p = state.selected.indexOf(idx);
+      if (p >= 0) state.selected.splice(p, 1);
+      else state.selected.push(idx);
+      state.selected.sort(function(a, b){ return a - b; });
+      renderPhotos();
+      renderPreview();
+      renderSummary();
+      saveDraft();
+      return;
+    }
+    var pv = e.target.closest("[data-pv]");
+    if (pv){
+      state.pvIdx = parseInt(pv.getAttribute("data-pv"), 10);
+      renderPreview();
+    }
+  });
+
+  document.addEventListener("input", function(e){
+    var ci = e.target.getAttribute("data-ci");
+    var cf = e.target.getAttribute("data-cf");
+    if (ci !== null && cf){
+      state.cuts[parseInt(ci, 10)][cf] = e.target.value;
+      renderPreview();
+      updateCaption();
+      renderSummary();
+      saveDraft();
+    } else if (e.target.id === "clipMemo"){
+      state.clipMemo = e.target.value;
+      renderSummary();
+      saveDraft();
+    } else if (e.target.id === "captionBox"){
+      saveDraft();
+    }
+  });
+
+  $("fetchBtn").addEventListener("click", function(){
+    loadBlog($("blogUrl").value);
+  });
+
+  $("blogUrl").addEventListener("keydown", function(e){
+    if (e.key === "Enter"){ e.preventDefault(); loadBlog(this.value); }
+  });
+
+  $("pasteBtn").addEventListener("click", function(){
+    var raw = $("pasteBox").value.trim();
+    var st = $("fetchStatus");
+    if (raw.length < 30){
+      st.className = "status err";
+      st.textContent = "본문을 조금 더 붙여넣어 주세요 (최소 30자).";
+      return;
+    }
+    var lines = raw.split(/\r?\n/).map(function(s){ return s.trim(); }).filter(Boolean);
+    var title = lines[0] || "네이버 블로그 글";
+    var paras = [], tags = [];
+    lines.slice(1).forEach(function(s){
+      if (!s) return;
+      if (s.charAt(0) === "#"){
+        (s.match(/#[^\s#]+/g) || []).forEach(function(t){ tags.push(t); });
+      } else if (s.length >= 12){
+        paras.push(s);
+      }
+    });
+    // 제목이 본문 첫 줄과 겹쳐도 buildCuts 가 알아서 처리
+    applyParsed({title: title, images: state.images, paras: paras, tags: tags}, $("blogUrl").value.trim() || "직접 붙여넣은 글");
+    st.className = "status ok";
+    st.textContent = "✅ 붙여넣은 글로 4컷 대본을 만들었어요! (사진은 기존 선택 유지)";
+  });
+
+  $("copyCapBtn").addEventListener("click", function(){
+    copyText($("captionBox").value, "설명글 복사됨!");
+  });
+
+  $("copySummaryBtn").addEventListener("click", function(){
+    renderSummary();
+    copyText($("summaryBox").value, "설정 요약 복사됨! 피클에 붙여넣어 주세요");
+  });
+
+  $("refreshSummaryBtn").addEventListener("click", function(){
+    renderSummary();
+    toast("설정 요약을 다시 만들었어요");
+  });
+
+  $("buildBtn").addEventListener("click", function(){
+    renderSummary();
+    copyText($("summaryBox").value, "설정 요약 복사됨! 피클에 붙여넣어 주세요");
+    $("handoffCard").scrollIntoView({behavior: "smooth", block: "start"});
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>
